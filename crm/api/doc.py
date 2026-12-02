@@ -399,6 +399,11 @@ def get_data(
 		if group_by_field and group_by_field not in rows:
 			rows.append(group_by_field)
 
+		if doctype == "CRM Task":
+			for fieldname in ("title", "status", "due_date", "custom_meeting"):
+				if meta.has_field(fieldname) and fieldname not in rows:
+					rows.append(fieldname)
+
 		if meta.track_seen and "_seen" not in rows:
 			rows.append("_seen")
 

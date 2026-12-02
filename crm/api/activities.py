@@ -343,24 +343,45 @@ def get_lead_activities(name: str):
 
 
 def get_attachments(doctype: str, name: str):
-	return (
-		frappe.db.get_all(
-			"File",
-			filters={"attached_to_doctype": doctype, "attached_to_name": name},
-			fields=[
-				"name",
-				"file_name",
-				"file_type",
-				"file_url",
-				"file_size",
-				"is_private",
-				"modified",
-				"creation",
-				"owner",
-			],
-		)
-		or []
+	fields = [
+		"name",
+		"file_name",
+		"file_type",
+		"file_url",
+		"file_size",
+		"is_private",
+		"modified",
+		"creation",
+		"owner",
+	]
+	file_meta = frappe.get_meta("File")
+	if file_meta.has_field("custom_meeting"):
+		fields.append("custom_meeting")
+
+	attachments = frappe.db.get_all(
+		"File",
+		filters={"attached_to_doctype": doctype, "attached_to_name": name},
+		fields=fields,
 	)
+	meeting_names = {
+		attachment.custom_meeting
+		for attachment in attachments
+		if attachment.get("custom_meeting")
+	}
+	if not meeting_names or not frappe.db.exists("DocType", "CRM Meeting Minutes"):
+		return attachments
+
+	meetings = frappe.db.get_all(
+		"CRM Meeting Minutes",
+		filters={"name": ["in", list(meeting_names)]},
+		fields=["name", "title"],
+	)
+	meeting_titles = {meeting.name: meeting.title for meeting in meetings}
+	for attachment in attachments:
+		if attachment.get("custom_meeting"):
+			attachment["meeting_title"] = meeting_titles.get(attachment.custom_meeting)
+
+	return attachments
 
 
 def get_send_after(communication) -> str | None:

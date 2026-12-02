@@ -257,6 +257,9 @@ if int(frappe.__version__.split(".")[0]) < 16:
 # Hook on document methods and events
 
 doc_events = {
+	"CRM Task": {
+		"before_insert": ["crm.api.meetings.link_task_to_meeting"],
+	},
 	"Contact": {
 		"validate": ["crm.api.contact.validate"],
 	},
@@ -435,6 +438,7 @@ after_migrate = [
 	"crm.api.whatsapp.add_roles",
 	"crm.install.add_default_scripts",
 	"crm.install.add_web_form_custom_fields",
+	"crm.install.add_meeting_link_fields",
 	"crm.domain_enrichment.install.seed_default_rules_and_mappings",
 ]
 

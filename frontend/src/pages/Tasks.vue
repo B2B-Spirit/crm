@@ -154,30 +154,58 @@
       </div>
     </template>
   </KanbanView>
-  <TasksListView
-    v-else-if="tasks.data && rows.length"
-    ref="tasksListView"
-    v-model="tasks.data.page_length_count"
-    v-model:list="tasks"
-    :rows="rows"
-    :columns="columns"
-    :options="{
-      showTooltip: false,
-      resizeColumn: true,
-      rowCount: tasks.data.row_count,
-      totalCount: tasks.data.total_count,
-    }"
-    @loadMore="() => loadMore++"
-    @columnWidthUpdated="() => triggerResize++"
-    @updatePageCount="(count) => (updatedPageCount = count)"
-    @showTask="showTask"
-    @applyFilter="(data) => viewControls.applyFilter(data)"
-    @applyLikeFilter="(data) => viewControls.applyLikeFilter(data)"
-    @likeDoc="(data) => viewControls.likeDoc(data)"
-    @selectionsChanged="
-      (selections) => viewControls.updateSelections(selections)
-    "
-  />
+  <div
+    v-else-if="tasks.data && rows.length && tasks.data.view_type !== 'kanban'"
+    class="space-y-5 px-3 pb-4 sm:px-5"
+  >
+    <p v-if="meetingTitleError" role="alert" class="text-ink-red-4">
+      {{ meetingTitleError }}
+    </p>
+    <MeetingTaskGroups
+      :tasks="meetingTasks"
+      :meeting-titles="meetingTitles"
+      @showTask="showTask"
+    />
+    <section>
+      <h2 class="mb-3 text-lg font-semibold text-ink-gray-9">
+        {{ __('Unsorted tasks') }}
+      </h2>
+      <p v-if="!unsortedTasks.length" class="text-sm text-ink-gray-5">
+        {{ __('No unsorted tasks') }}
+      </p>
+      <TasksListView
+        v-else
+        ref="tasksListView"
+        v-model:list="tasks"
+        :rows="unsortedTasks"
+        :columns="columns"
+        :options="{
+          showTooltip: false,
+          resizeColumn: true,
+          showFooter: false,
+          rowCount: tasks.data.row_count,
+          totalCount: tasks.data.total_count,
+        }"
+        @columnWidthUpdated="() => triggerResize++"
+        @showTask="showTask"
+        @applyFilter="(data) => viewControls.applyFilter(data)"
+        @applyLikeFilter="(data) => viewControls.applyLikeFilter(data)"
+        @likeDoc="(data) => viewControls.likeDoc(data)"
+        @selectionsChanged="
+          (selections) => viewControls.updateSelections(selections)
+        "
+      />
+    </section>
+    <ListFooter
+      v-model="pageLengthCount"
+      class="border-t px-3 py-2"
+      :options="{
+        rowCount: tasks.data.row_count,
+        totalCount: tasks.data.total_count,
+      }"
+      @loadMore="() => loadMore++"
+    />
+  </div>
   <EmptyState
     v-else-if="tasks.data && !rows.length"
     name="Tasks"
@@ -213,6 +241,7 @@ import TaskIcon from '@/components/Icons/TaskIcon.vue'
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import ViewControls from '@/components/ViewControls.vue'
 import TasksListView from '@/components/ListViews/TasksListView.vue'
+import MeetingTaskGroups from '@/components/MeetingTaskGroups.vue'
 import EmptyState from '@/components/ListViews/EmptyState.vue'
 import KanbanView from '@/components/Kanban/KanbanView.vue'
 import DeleteLinkedDocModal from '@/components/DeleteLinkedDocModal.vue'
@@ -223,8 +252,9 @@ import { formatDate, sanitizeHTML } from '@/utils'
 import { timestampCell } from '@/composables/useTimelinePreferences'
 import { useTelemetry } from '@framework/ui/telemetry'
 import { useCrmOnboarding } from '@/composables/onboarding'
-import { Tooltip, Avatar, Dropdown } from 'frappe-ui'
-import { computed, ref } from 'vue'
+import { Tooltip, Dropdown, call } from 'frappe-ui'
+import { computed, ref, watch } from 'vue'
+import { ListFooter } from 'frappe-ui/experimental'
 import { useRouter } from 'vue-router'
 
 const { getFormattedPercent, getFormattedFloat, getFormattedCurrency } =
@@ -243,6 +273,9 @@ const loadMore = ref(1)
 const triggerResize = ref(1)
 const updatedPageCount = ref(20)
 const viewControls = ref(null)
+const meetingTitles = ref({})
+const meetingTitleError = ref('')
+let meetingTitleRequestId = 0
 
 const showDeleteTaskModal = ref(false)
 const taskToDelete = ref(null)
@@ -266,6 +299,60 @@ const rows = computed(() => {
 
   openTaskFromURL()
   return parseRows(tasks.value?.data.data, tasks.value?.data.columns)
+})
+
+function getMeetingName(value) {
+  if (typeof value === 'string') return value
+  return value?.value || value?.name || ''
+}
+
+const meetingTasks = computed(() =>
+  rows.value.filter((task) => getMeetingName(task.custom_meeting)),
+)
+const unsortedTasks = computed(() =>
+  rows.value.filter((task) => !getMeetingName(task.custom_meeting)),
+)
+const meetingNames = computed(() => [
+  ...new Set(
+    meetingTasks.value.map((task) => getMeetingName(task.custom_meeting)),
+  ),
+])
+
+watch(
+  meetingNames,
+  async (names) => {
+    const requestId = ++meetingTitleRequestId
+    meetingTitles.value = {}
+    meetingTitleError.value = ''
+    if (!names.length) return
+
+    try {
+      const meetings = await call('frappe.client.get_list', {
+        doctype: 'CRM Meeting Minutes',
+        fields: ['name', 'title'],
+        filters: { name: ['in', names] },
+        limit_page_length: names.length,
+      })
+      if (requestId !== meetingTitleRequestId) return
+      meetingTitles.value = Object.fromEntries(
+        meetings.map((meeting) => [meeting.name, meeting.title]),
+      )
+    } catch (error) {
+      if (requestId === meetingTitleRequestId) {
+        meetingTitleError.value =
+          error.messages?.[0] || __('Could not load meeting titles')
+      }
+    }
+  },
+  { immediate: true },
+)
+
+const pageLengthCount = computed({
+  get: () => tasks.value?.data?.page_length_count ?? 20,
+  set: (value) => {
+    if (tasks.value?.data) tasks.value.data.page_length_count = value
+    updatedPageCount.value = value
+  },
 })
 
 const columns = computed(() => {

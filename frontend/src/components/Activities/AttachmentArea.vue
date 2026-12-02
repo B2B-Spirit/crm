@@ -26,6 +26,11 @@
             <div class="text-base text-ink-gray-8 truncate">
               {{ attachment.file_name }}
             </div>
+            <MeetingRecordLink
+              v-if="attachment.custom_meeting"
+              :meeting="attachment.custom_meeting"
+              :title="attachment.meeting_title"
+            />
             <div class="mb-1 text-sm text-ink-gray-5">
               {{ convertSize(attachment.file_size) }}
             </div>
@@ -79,6 +84,7 @@
 import FileAudioIcon from '@/components/Icons/FileAudioIcon.vue'
 import FileTextIcon from '@/components/Icons/FileTextIcon.vue'
 import FileVideoIcon from '@/components/Icons/FileVideoIcon.vue'
+import MeetingRecordLink from '@/components/MeetingRecordLink.vue'
 import { globalStore } from '@/stores/global'
 import { call } from 'frappe-ui'
 import TimelineTimestamp from '@/components/Activities/TimelineTimestamp.vue'

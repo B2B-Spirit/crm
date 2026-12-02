@@ -165,6 +165,7 @@
     </ListSelectBanner>
   </ListView>
   <ListFooter
+    v-if="options.showFooter !== false"
     v-model="pageLengthCount"
     class="border-t px-3 py-2 sm:px-5"
     :options="{

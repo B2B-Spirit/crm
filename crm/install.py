@@ -1,6 +1,7 @@
 # Copyright (c) 2022, Frappe Technologies Pvt. Ltd. and Contributors
 # MIT License. See license.txt
 import json
+from html import escape as escape_html
 
 import click
 import frappe
@@ -26,6 +27,7 @@ def after_install(force=False):
 	add_email_template_custom_fields()
 	add_email_account_custom_field()
 	add_web_form_custom_fields()
+	add_meeting_link_fields()
 	add_default_industries()
 	add_default_lead_sources()
 	add_default_lost_reasons()
@@ -383,6 +385,90 @@ def add_web_form_custom_fields():
 	create_custom_fields(custom_fields)
 	frappe.clear_cache(doctype="Web Form")
 	frappe.clear_cache(doctype="Web Form Field")
+
+
+def add_meeting_link_fields():
+	"""Persist meeting relationships without changing tasks' or files' primary links."""
+	if not frappe.db.exists("DocType", "CRM Meeting Minutes"):
+		return
+
+	create_custom_fields(
+		{
+			"CRM Task": [
+				{
+					"fieldname": "custom_meeting",
+					"label": "Meeting",
+					"fieldtype": "Link",
+					"options": "CRM Meeting Minutes",
+					"insert_after": "reference_docname",
+					"read_only": 1,
+				}
+			],
+			"File": [
+				{
+					"fieldname": "custom_meeting",
+					"label": "Meeting",
+					"fieldtype": "Link",
+					"options": "CRM Meeting Minutes",
+					"insert_after": "attached_to_name",
+					"read_only": 1,
+				}
+			],
+		},
+		ignore_validate=True,
+	)
+	backfill_meeting_task_links()
+	from crm.api.meetings import update_meeting_task_server_script
+
+	update_meeting_task_server_script()
+
+
+def backfill_meeting_task_links():
+	if not frappe.db.exists("DocType", "CRM Meeting Action Item"):
+		return
+
+	action_items = frappe.get_all(
+		"CRM Meeting Action Item",
+		filters={"crm_task": ["is", "set"]},
+		fields=["parent", "crm_task"],
+		limit_page_length=0,
+	)
+	for item in action_items:
+		if not frappe.db.exists("CRM Meeting Minutes", item.parent):
+			continue
+		if not frappe.db.exists("CRM Task", item.crm_task):
+			continue
+		task = frappe.db.get_value(
+			"CRM Task",
+			item.crm_task,
+			["custom_meeting", "description"],
+			as_dict=True,
+		)
+		if not task.custom_meeting:
+			frappe.db.set_value(
+				"CRM Task",
+				item.crm_task,
+				"custom_meeting",
+				item.parent,
+				update_modified=False,
+			)
+		old_prefix = f"<p>Action point from meeting {item.parent}:</p><p>"
+		if task.description and task.description.startswith(old_prefix):
+			meeting_title = escape_html(
+				frappe.db.get_value("CRM Meeting Minutes", item.parent, "title") or item.parent
+			)
+			description = task.description.replace(
+				old_prefix,
+				f"<p>Action point from meeting {meeting_title}:</p><p>",
+				1,
+			)
+			frappe.db.set_value(
+				"CRM Task",
+				item.crm_task,
+				"description",
+				description,
+				update_modified=False,
+			)
 
 
 def add_default_industries():

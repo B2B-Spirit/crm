@@ -22,7 +22,7 @@
     <ul v-if="files.length" class="mt-2 space-y-2">
       <li v-for="file in files" :key="file.name">
         <a
-          :href="file.file_url"
+          :href="`/app/file/${encodeURIComponent(file.name)}`"
           target="_blank"
           rel="noopener noreferrer"
           class="text-ink-gray-8 underline"
@@ -85,6 +85,7 @@ const error = ref('')
 const hasMore = ref(false)
 const showUploader = ref(false)
 const pageSize = 20
+const fileOffsets = ref({ attached: 0, linked: 0 })
 let requestId = 0
 
 const hasPending = () => pendingFiles.value.length > 0
@@ -132,15 +133,28 @@ async function uploadPending(doc) {
   try {
     for (const file of [...pendingFiles.value]) {
       try {
-        const uploader = new FilesUploadHandler()
-        await uploader.upload(file.fileObj || null, {
-          fileObj: file.fileObj,
-          fileUrl: file.fileUrl,
-          type: file.type,
-          private: file.private,
-          folder: 'Home/Attachments',
-          doctype: target.doctype,
-          docname: target.docname,
+        let uploadedFile = file.uploadedFile
+        if (!uploadedFile) {
+          const uploader = new FilesUploadHandler()
+          uploadedFile = await uploader.upload(file.fileObj || null, {
+            fileObj: file.fileObj,
+            fileUrl: file.fileUrl,
+            type: file.type,
+            private: file.private,
+            folder: 'Home/Attachments',
+            doctype: target.doctype,
+            docname: target.docname,
+          })
+          if (!uploadedFile?.name) {
+            throw new Error(__('The upload did not return a file record'))
+          }
+          file.uploadedFile = uploadedFile
+        }
+        await call('frappe.client.set_value', {
+          doctype: 'File',
+          name: uploadedFile.name,
+          fieldname: 'custom_meeting',
+          value: doc.name,
         })
         removePendingFile(file)
       } catch (err) {
@@ -151,7 +165,7 @@ async function uploadPending(doc) {
         throw new Error(error.value, { cause: err })
       }
     }
-    if (target.doctype === 'CRM Meeting Minutes') await loadFiles()
+    await loadFiles()
   } finally {
     uploading.value = false
   }
@@ -170,23 +184,51 @@ async function loadFiles(append = false) {
   if (!append) {
     files.value = []
     hasMore.value = false
+    fileOffsets.value = { attached: 0, linked: 0 }
   }
   try {
-    const result = await call('frappe.client.get_list', {
-      doctype: 'File',
-      fields: ['name', 'file_name', 'file_url'],
-      filters: {
-        attached_to_doctype: 'CRM Meeting Minutes',
-        attached_to_name: props.docname,
-      },
-      order_by: 'creation desc, name desc',
-      limit_start: append ? files.value.length : 0,
-      limit_page_length: pageSize + 1,
-    })
+    const fields = ['name', 'file_name', 'file_url', 'creation']
+    const [attachedFiles, linkedFiles] = await Promise.all([
+      call('frappe.client.get_list', {
+        doctype: 'File',
+        fields,
+        filters: {
+          attached_to_doctype: 'CRM Meeting Minutes',
+          attached_to_name: props.docname,
+        },
+        order_by: 'creation desc, name desc',
+        limit_start: fileOffsets.value.attached,
+        limit_page_length: pageSize + 1,
+      }),
+      call('frappe.client.get_list', {
+        doctype: 'File',
+        fields,
+        filters: { custom_meeting: props.docname },
+        order_by: 'creation desc, name desc',
+        limit_start: fileOffsets.value.linked,
+        limit_page_length: pageSize + 1,
+      }),
+    ])
     if (id !== requestId) return
-    hasMore.value = result.length > pageSize
-    const page = result.slice(0, pageSize)
-    files.value = append ? [...files.value, ...page] : page
+    const attachedPage = attachedFiles.slice(0, pageSize)
+    const linkedPage = linkedFiles.slice(0, pageSize)
+    fileOffsets.value = {
+      attached: fileOffsets.value.attached + attachedPage.length,
+      linked: fileOffsets.value.linked + linkedPage.length,
+    }
+    hasMore.value =
+      attachedFiles.length > pageSize || linkedFiles.length > pageSize
+    const byName = new Map()
+    for (const file of [...attachedPage, ...linkedPage]) {
+      byName.set(file.name, file)
+    }
+    const result = [...byName.values()].sort((a, b) => {
+      const byCreation = (b.creation || '').localeCompare(a.creation || '')
+      return byCreation || b.name.localeCompare(a.name)
+    })
+    const existing = new Set(files.value.map((file) => file.name))
+    const newFiles = result.filter((file) => !existing.has(file.name))
+    files.value = append ? [...files.value, ...newFiles] : newFiles
   } catch (err) {
     if (id === requestId) {
       error.value = err.messages?.[0] || __('Could not load attachments')

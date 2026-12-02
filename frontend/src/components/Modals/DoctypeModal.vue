@@ -64,6 +64,22 @@
             :doc="createdRecord || doc"
             :docname="createdRecord?.name || doc.name || docname"
           />
+          <MeetingTasks
+            v-if="isMeeting && (createdRecord?.name || doc.name || docname)"
+            :docname="createdRecord?.name || doc.name || docname"
+          />
+          <p
+            v-if="doctype === 'CRM Task' && (doc.custom_meeting || linkedMeeting)"
+            class="mt-4 text-sm text-ink-gray-6"
+          >
+            {{ __('Meeting') }}:
+            <a
+              :href="`/app/crm-meeting-minutes/${encodeURIComponent(doc.custom_meeting || linkedMeeting)}`"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-ink-gray-8 underline"
+            >{{ doc.custom_meeting || linkedMeeting }}</a>
+          </p>
           <ErrorMessage v-if="error" class="mt-4" :message="__(error)" />
         </div>
       </div>
@@ -94,6 +110,7 @@
 import EditIcon from '@/components/Icons/EditIcon.vue'
 import FieldLayout from '@/components/FieldLayout/FieldLayout.vue'
 import MeetingAttachments from '@/components/MeetingAttachments.vue'
+import MeetingTasks from '@/components/MeetingTasks.vue'
 import CustomActions from '@/components/CustomActions.vue'
 import { useDocument } from '@/data/document'
 import { globalStore } from '@/stores/global'
@@ -137,6 +154,11 @@ const layout = createResource({
 const error = ref(null)
 const editMode = computed(() => Boolean(document.doc?.name))
 const isMeeting = computed(() => props.doctype === 'CRM Meeting Minutes')
+const linkedMeeting = computed(() =>
+  doc.value.reference_doctype === 'CRM Meeting Minutes'
+    ? doc.value.reference_docname
+    : '',
+)
 const meetingAttachments = ref(null)
 const savingAttachments = ref(false)
 const createdRecord = ref(null)
