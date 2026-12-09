@@ -5,6 +5,8 @@ import { createApp, defineComponent, h } from 'vue'
 vi.mock('@/utils', () => ({
   formatDate: (value) => value,
 }))
+const navigation = vi.hoisted(() => ({ push: vi.fn() }))
+vi.mock('vue-router', () => ({ useRouter: () => navigation }))
 
 describe('MeetingTaskGroups', () => {
   let app
@@ -23,7 +25,6 @@ describe('MeetingTaskGroups', () => {
 
   it('groups tasks under meeting titles and provides links to open each record', async () => {
     const showTask = vi.fn()
-    const open = vi.spyOn(window, 'open').mockImplementation(() => null)
     const { default: MeetingTaskGroups } = await import(
       '@/components/MeetingTaskGroups.vue'
     )
@@ -68,11 +69,10 @@ describe('MeetingTaskGroups', () => {
     buttons.find((button) => button.textContent === 'Open meeting').click()
     buttons.find((button) => button.textContent === 'Send quote').click()
 
-    expect(open).toHaveBeenCalledWith(
-      '/app/crm-meeting-minutes/MEETING-1',
-      '_blank',
-      'noopener,noreferrer',
-    )
+    expect(navigation.push).toHaveBeenCalledWith({
+      name: 'Meetings',
+      query: { open: 'MEETING-1' },
+    })
     expect(showTask).toHaveBeenCalledWith('TASK-1')
   })
 })

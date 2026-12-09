@@ -21,8 +21,15 @@
     </p>
     <ul v-if="files.length" class="mt-2 space-y-2">
       <li v-for="file in files" :key="file.name">
+        <button
+          v-if="['CRM Deal', 'CRM Lead'].includes(file.attached_to_doctype)"
+          type="button"
+          class="text-ink-gray-8 underline"
+          @click="openAttachment(file)"
+        >{{ file.file_name }}</button>
         <a
-          :href="`/app/file/${encodeURIComponent(file.name)}`"
+          v-else
+          :href="file.file_url"
           target="_blank"
           rel="noopener noreferrer"
           class="text-ink-gray-8 underline"
@@ -72,12 +79,16 @@ import FilesUploadHandler from '@/components/FilesUploader/filesUploaderHandler'
 import { getMeetingAttachmentTarget } from '@/utils/meetingAttachments'
 import { call } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useDoctypeModal } from '@/composables/doctypeModal'
 
 const props = defineProps({
   doc: { type: Object, default: () => ({}) },
   docname: { type: String, required: true },
 })
 const files = ref([])
+const router = useRouter()
+const { show } = useDoctypeModal()
 const pendingFiles = ref([])
 const loading = ref(false)
 const uploading = ref(false)
@@ -93,6 +104,19 @@ const uploadDoctype = computed(
   () =>
     getMeetingAttachmentTarget(props.doc)?.doctype || 'CRM Meeting Minutes',
 )
+
+function openAttachment(file) {
+  const isDeal = file.attached_to_doctype === 'CRM Deal'
+  show.value = false
+  router.push({
+    name: isDeal ? 'Deal' : 'Lead',
+    params: isDeal
+      ? { dealId: file.attached_to_name }
+      : { leadId: file.attached_to_name },
+    query: { attachment: file.name },
+    hash: '#attachments',
+  })
+}
 
 function stageFiles(selectedFiles) {
   error.value = ''
@@ -187,7 +211,10 @@ async function loadFiles(append = false) {
     fileOffsets.value = { attached: 0, linked: 0 }
   }
   try {
-    const fields = ['name', 'file_name', 'file_url', 'creation']
+    const fields = [
+      'name', 'file_name', 'file_url', 'creation',
+      'attached_to_doctype', 'attached_to_name',
+    ]
     const [attachedFiles, linkedFiles] = await Promise.all([
       call('frappe.client.get_list', {
         doctype: 'File',

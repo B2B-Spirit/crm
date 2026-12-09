@@ -15,6 +15,10 @@ vi.mock('frappe-ui', () => ({
 vi.mock('@/composables/doctypeModal', () => ({
   useDoctypeModal: () => ({ showModal: mocks.showModal }),
 }))
+vi.mock('vue-router', () => ({
+  useRoute: () => ({ name: 'Meetings', query: {} }),
+  useRouter: () => ({ replace: vi.fn() }),
+}))
 
 const Button = defineComponent({
   props: ['label', 'loading'],

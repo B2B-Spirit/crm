@@ -1,18 +1,26 @@
 <template>
-  <a
-    :href="`/app/crm-meeting-minutes/${encodeURIComponent(meeting)}`"
-    target="_blank"
-    rel="noopener noreferrer"
-    class="max-w-full truncate text-sm text-ink-gray-6 underline"
-    @click.stop
+  <button
+    type="button"
+    class="max-w-full truncate text-left text-sm text-ink-gray-6 underline"
+    @click.stop="openMeeting"
   >
     {{ __('Meeting') }}: {{ title || __('Open meeting') }}
-  </a>
+  </button>
 </template>
 
 <script setup>
-defineProps({
+import { useRouter } from 'vue-router'
+import { useDoctypeModal } from '@/composables/doctypeModal'
+
+const props = defineProps({
   meeting: { type: String, required: true },
   title: { type: String, default: '' },
 })
+
+const router = useRouter()
+const { show } = useDoctypeModal()
+function openMeeting() {
+  show.value = false
+  router.push({ name: 'Meetings', query: { open: props.meeting } })
+}
 </script>

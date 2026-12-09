@@ -357,6 +357,8 @@ def get_attachments(doctype: str, name: str):
 	file_meta = frappe.get_meta("File")
 	if file_meta.has_field("custom_meeting"):
 		fields.append("custom_meeting")
+	if file_meta.has_field("custom_meeting_importance"):
+		fields.append("custom_meeting_importance")
 
 	attachments = frappe.db.get_all(
 		"File",
@@ -542,20 +544,18 @@ def get_linked_calls(name: str):
 		)
 
 	if tasks:
+		task_fields = [
+			"name", "title", "description", "assigned_to", "due_date",
+			"priority", "status", "modified",
+		]
+		if frappe.get_meta("CRM Task").has_field("custom_meeting"):
+			task_fields.append("custom_meeting")
 		tasks = frappe.db.get_all(
 			"CRM Task",
 			filters={"name": ("in", tasks)},
-			fields=[
-				"name",
-				"title",
-				"description",
-				"assigned_to",
-				"due_date",
-				"priority",
-				"status",
-				"modified",
-			],
+			fields=task_fields,
 		)
+		add_task_meeting_titles(tasks)
 
 	calls = [parse_call_log(call) for call in calls] if calls else []
 
@@ -628,22 +628,34 @@ def get_note_activities(notes: list, is_lead: bool):
 
 
 def get_linked_tasks(name: str):
+	fields = [
+		"name", "title", "description", "assigned_to", "due_date",
+		"priority", "status", "modified", "creation",
+	]
+	if frappe.get_meta("CRM Task").has_field("custom_meeting"):
+		fields.append("custom_meeting")
 	tasks = frappe.db.get_all(
 		"CRM Task",
 		filters={"reference_docname": name},
-		fields=[
-			"name",
-			"title",
-			"description",
-			"assigned_to",
-			"due_date",
-			"priority",
-			"status",
-			"modified",
-			"creation",
-		],
+		fields=fields,
 	)
+	add_task_meeting_titles(tasks)
 	return tasks or []
+
+
+def add_task_meeting_titles(tasks):
+	meeting_names = {task.get("custom_meeting") for task in tasks if task.get("custom_meeting")}
+	if not meeting_names or not frappe.db.exists("DocType", "CRM Meeting Minutes"):
+		return
+	meetings = frappe.db.get_all(
+		"CRM Meeting Minutes",
+		filters={"name": ["in", list(meeting_names)]},
+		fields=["name", "title"],
+	)
+	titles = {meeting.name: meeting.title for meeting in meetings}
+	for task in tasks:
+		if task.get("custom_meeting"):
+			task["meeting_title"] = titles.get(task.custom_meeting)
 
 
 def parse_attachment_log(html: str, type: str):

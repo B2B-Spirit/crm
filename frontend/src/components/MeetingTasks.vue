@@ -12,45 +12,69 @@
     </p>
     <ul v-else class="mt-2 divide-y divide-outline-elevation-2">
       <li v-for="task in tasks" :key="task.name" class="py-2">
-        <a
-          :href="`/app/crm-task/${encodeURIComponent(task.name)}`"
-          target="_blank"
-          rel="noopener noreferrer"
+        <button
+          type="button"
           class="font-medium text-ink-gray-8 underline"
+          @click="openTask(task.name)"
         >
           {{ task.title || task.name }}
-        </a>
+        </button>
         <div class="mt-1 flex flex-wrap gap-x-3 text-sm text-ink-gray-5">
           <span v-if="task.status">{{ __(task.status) }}</span>
           <span v-if="task.due_date">{{ task.due_date }}</span>
         </div>
       </li>
     </ul>
+    <Button
+      v-if="hasMore"
+      class="mt-2"
+      :label="__('Load more')"
+      :loading="loading"
+      @click="loadTasks(true)"
+    />
   </section>
 </template>
 
 <script setup>
 import { call } from 'frappe-ui'
 import { ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useDoctypeModal } from '@/composables/doctypeModal'
 
 const props = defineProps({
   docname: { type: String, default: '' },
 })
 
 const tasks = ref([])
+const router = useRouter()
+const { show } = useDoctypeModal()
 const loading = ref(false)
 const error = ref('')
+const hasMore = ref(false)
+const pageSize = 100
+const offsets = ref({ linked: 0, referenced: 0 })
 let requestId = 0
 
-async function loadTasks() {
+function openTask(name) {
+  show.value = false
+  router.push({ name: 'Tasks', query: { open: name } })
+}
+
+async function loadTasks(append = false) {
   const id = ++requestId
   if (!props.docname) {
     tasks.value = []
+    hasMore.value = false
     return
   }
 
   loading.value = true
   error.value = ''
+  if (!append) {
+    tasks.value = []
+    hasMore.value = false
+    offsets.value = { linked: 0, referenced: 0 }
+  }
   try {
     const fields = [
       'name',
@@ -67,7 +91,8 @@ async function loadTasks() {
         fields,
         filters: { custom_meeting: props.docname },
         order_by: 'creation desc, name desc',
-        limit_page_length: 100,
+        limit_start: offsets.value.linked,
+        limit_page_length: pageSize + 1,
       }),
       call('frappe.client.get_list', {
         doctype: 'CRM Task',
@@ -77,12 +102,20 @@ async function loadTasks() {
           reference_docname: props.docname,
         },
         order_by: 'creation desc, name desc',
-        limit_page_length: 100,
+        limit_start: offsets.value.referenced,
+        limit_page_length: pageSize + 1,
       }),
     ])
     if (id !== requestId) return
-    const byName = new Map()
-    for (const task of [...linkedTasks, ...referencedTasks]) {
+    const linkedPage = linkedTasks.slice(0, pageSize)
+    const referencedPage = referencedTasks.slice(0, pageSize)
+    offsets.value = {
+      linked: offsets.value.linked + linkedPage.length,
+      referenced: offsets.value.referenced + referencedPage.length,
+    }
+    hasMore.value = linkedTasks.length > pageSize || referencedTasks.length > pageSize
+    const byName = new Map((append ? tasks.value : []).map((task) => [task.name, task]))
+    for (const task of [...linkedPage, ...referencedPage]) {
       byName.set(task.name, task)
     }
     tasks.value = [...byName.values()]
@@ -95,5 +128,5 @@ async function loadTasks() {
   }
 }
 
-watch(() => props.docname, loadTasks, { immediate: true })
+watch(() => props.docname, () => loadTasks(), { immediate: true })
 </script>

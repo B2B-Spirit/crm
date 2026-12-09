@@ -10,10 +10,10 @@
       >
         <div class="min-w-0">
           <h2 class="truncate text-base font-semibold text-ink-gray-9">
-            {{ group.title }}
+            {{ group.title || __('Meeting title unavailable') }}
           </h2>
           <p class="text-sm text-ink-gray-5">
-            {{ __('{0} tasks', [group.tasks.length]) }}
+            {{ __('{0} tasks', [group.items.length]) }}
           </p>
         </div>
         <Button
@@ -25,7 +25,7 @@
       </header>
       <ul class="divide-y divide-outline-gray-2">
         <li
-          v-for="task in group.tasks"
+          v-for="task in group.items"
           :key="task.name"
           class="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
         >
@@ -48,7 +48,9 @@
 
 <script setup>
 import { formatDate } from '@/utils'
+import { groupByMeeting } from '@/utils/meetingGroups'
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 
 const props = defineProps({
   tasks: { type: Array, default: () => [] },
@@ -57,35 +59,10 @@ const props = defineProps({
 
 const emit = defineEmits(['showTask'])
 
-const groups = computed(() => {
-  const grouped = new Map()
-  for (const task of props.tasks) {
-    const meeting = task.custom_meeting
-    const name =
-      typeof meeting === 'string'
-        ? meeting
-        : meeting?.value || meeting?.name || ''
-    if (!name) continue
-    if (!grouped.has(name)) grouped.set(name, [])
-    grouped.get(name).push(task)
-  }
-
-  return [...grouped.entries()]
-    .map(([name, tasks]) => ({
-      name,
-      title: props.meetingTitles[name] || __('Meeting title unavailable'),
-      tasks: tasks.sort((a, b) =>
-        (a.title || a.name).localeCompare(b.title || b.name),
-      ),
-    }))
-    .sort((a, b) => a.title.localeCompare(b.title))
-})
+const router = useRouter()
+const groups = computed(() => groupByMeeting(props.tasks, props.meetingTitles).groups)
 
 function openMeeting(name) {
-  window.open(
-    `/app/crm-meeting-minutes/${encodeURIComponent(name)}`,
-    '_blank',
-    'noopener,noreferrer',
-  )
+  router.push({ name: 'Meetings', query: { open: name } })
 }
 </script>

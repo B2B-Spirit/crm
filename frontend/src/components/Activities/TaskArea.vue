@@ -1,6 +1,15 @@
 <template>
   <div v-if="tasks.length">
-    <div v-for="(task, i) in tasks" :key="task.name">
+    <section v-for="group in taskGroups" :key="group.name" class="mb-5">
+      <header class="flex items-center justify-between gap-2 rounded-4 bg-surface-gray-1 px-3 py-2">
+        <h3 class="font-semibold text-ink-gray-9">{{ group.title }}</h3>
+        <MeetingRecordLink
+          v-if="group.name"
+          :meeting="group.name"
+          :title="group.title"
+        />
+      </header>
+    <div v-for="(task, i) in group.items" :key="task.name">
       <div
         class="activity flex cursor-pointer gap-6 rounded-4 p-2.5 duration-300 ease-in-out hover:bg-surface-gray-1"
         @click="modalRef.showTask(task)"
@@ -84,10 +93,11 @@
         </div>
       </div>
       <div
-        v-if="i < tasks.length - 1"
+        v-if="i < group.items.length - 1"
         class="h-px border-t border-outline-elevation-2"
       />
     </div>
+    </section>
   </div>
 </template>
 <script setup>
@@ -96,16 +106,29 @@ import TaskStatusIcon from '@/components/Icons/TaskStatusIcon.vue'
 import TaskPriorityIcon from '@/components/Icons/TaskPriorityIcon.vue'
 import DotIcon from '@/components/Icons/DotIcon.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
+import MeetingRecordLink from '@/components/MeetingRecordLink.vue'
 import { formatDate, taskStatusOptions } from '@/utils'
+import { groupByMeeting } from '@/utils/meetingGroups'
 import { usersStore } from '@/stores/users'
 import { globalStore } from '@/stores/global'
 import { Tooltip, Dropdown } from 'frappe-ui'
+import { computed } from 'vue'
 
-defineProps({
+const props = defineProps({
   tasks: { type: Array, default: () => [] },
   modalRef: { type: Object, default: () => ({}) },
 })
 
 const { getUser } = usersStore()
 const { $dialog } = globalStore()
+const taskGroups = computed(() => {
+  const { groups, unsorted } = groupByMeeting(props.tasks)
+  return [
+    ...(unsorted.length ? [{ name: '', title: __('Unsorted tasks'), items: unsorted }] : []),
+    ...groups.map((group) => ({
+      ...group,
+      title: group.title || __('Meeting title unavailable'),
+    })),
+  ]
+})
 </script>

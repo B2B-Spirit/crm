@@ -5,11 +5,13 @@ import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 const mocks = vi.hoisted(() => ({
   call: vi.fn(),
   upload: vi.fn(),
+  push: vi.fn(),
 }))
 
 vi.mock('frappe-ui', () => ({
   call: mocks.call,
 }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }) }))
 vi.mock('@/components/FilesUploader/filesUploaderHandler', () => ({
   default: class {
     upload(...args) {
@@ -66,6 +68,9 @@ describe('MeetingAttachments', () => {
           {
             name: 'FILE-1',
             file_name: 'report.pdf',
+            file_url: '/private/files/report.pdf',
+            attached_to_doctype: 'CRM Deal',
+            attached_to_name: 'DEAL-1',
             creation: '2026-03-01 10:00:00',
           },
         ]
@@ -124,9 +129,16 @@ describe('MeetingAttachments', () => {
       value: 'MEETING-1',
     })
     await vi.waitFor(() =>
-      expect(root.querySelector('a')?.getAttribute('href')).toBe(
-        '/app/file/FILE-1',
-      ),
+      expect(root.textContent).toContain('report.pdf'),
     )
+    ;[...root.querySelectorAll('button')]
+      .find((button) => button.textContent === 'report.pdf')
+      .click()
+    expect(mocks.push).toHaveBeenCalledWith({
+      name: 'Deal',
+      params: { dealId: 'DEAL-1' },
+      query: { attachment: 'FILE-1' },
+      hash: '#attachments',
+    })
   })
 })

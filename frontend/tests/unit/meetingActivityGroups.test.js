@@ -1,0 +1,116 @@
+/* eslint vue/one-component-per-file: off, vue/no-reserved-component-names: off */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp, defineComponent, h, nextTick } from 'vue'
+
+const mocks = vi.hoisted(() => ({ call: vi.fn(), push: vi.fn() }))
+vi.mock('frappe-ui', () => ({
+  call: mocks.call,
+  Tooltip: { template: '<div><slot /></div>' },
+  Dropdown: { template: '<div><slot /></div>' },
+}))
+vi.mock('vue-router', () => ({
+  useRoute: () => ({ query: {} }),
+  useRouter: () => ({ push: mocks.push }),
+}))
+vi.mock('@/stores/global', () => ({ globalStore: () => ({ $dialog: vi.fn() }) }))
+vi.mock('@/stores/users', () => ({
+  usersStore: () => ({ getUser: () => ({ full_name: 'User' }) }),
+}))
+vi.mock('@/components/UserAvatar.vue', () => ({ default: { template: '<span />' } }))
+vi.mock('@/components/Activities/TimelineTimestamp.vue', () => ({
+  default: { template: '<span />' },
+}))
+vi.mock('@/utils', () => ({
+  convertSize: () => '1 KB',
+  isImage: () => false,
+  formatDate: (value) => value,
+  taskStatusOptions: () => [],
+}))
+
+const Button = defineComponent({
+  setup: (_props, { attrs, slots }) => () => h('button', attrs, slots.default?.()),
+})
+
+describe('meeting activity groups', () => {
+  let app
+  let root
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    globalThis.__ = (text) => text
+    root = document.createElement('div')
+    document.body.appendChild(root)
+  })
+
+  afterEach(() => {
+    app?.unmount()
+    root.remove()
+  })
+
+  function mount(component, props) {
+    app = createApp({ render: () => h(component, props) })
+    app.config.globalProperties.__ = globalThis.__
+    app.component('Button', Button)
+    app.mount(root)
+  }
+
+  it('groups deal or lead tasks and links each meeting heading to CRM', async () => {
+    const { default: TaskArea } = await import('@/components/Activities/TaskArea.vue')
+    mount(TaskArea, {
+      tasks: [
+        { name: 'T1', title: 'Meeting task', custom_meeting: 'M1', meeting_title: 'Planning' },
+        { name: 'T2', title: 'Other task' },
+      ],
+      modalRef: { showTask: vi.fn(), updateTaskStatus: vi.fn() },
+    })
+    const sections = [...root.querySelectorAll('section')]
+    expect(sections.map((section) => section.querySelector('h3').textContent)).toEqual([
+      'Unsorted tasks',
+      'Planning',
+    ])
+    expect(sections[0].textContent).toContain('Other task')
+    expect(sections[1].textContent).toContain('Meeting task')
+    sections[1].querySelector('header button').click()
+    expect(mocks.push).toHaveBeenCalledWith({ name: 'Meetings', query: { open: 'M1' } })
+  })
+
+  it('sorts attachments by importance and reverts a failed change', async () => {
+    const { default: AttachmentArea } = await import('@/components/Activities/AttachmentArea.vue')
+    const reload = vi.fn()
+    mount(AttachmentArea, {
+      attachments: [
+        { name: 'L', file_name: 'Low file', custom_meeting: 'M1', meeting_title: 'Planning', custom_meeting_importance: 'Low' },
+        { name: 'U', file_name: 'Unsorted file' },
+        { name: 'H', file_name: 'High file', custom_meeting: 'M1', meeting_title: 'Planning', custom_meeting_importance: 'High' },
+        { name: 'N', file_name: 'No priority', custom_meeting: 'M1', meeting_title: 'Planning' },
+      ],
+      onReload: reload,
+    })
+    const sections = [...root.querySelectorAll('section')]
+    expect(sections.map((section) => section.querySelector('h3').textContent)).toEqual([
+      'Unsorted attachments',
+      'Planning',
+    ])
+    expect([...sections[1].querySelectorAll('[id^="attachment-"]')].map((el) => el.id)).toEqual([
+      'attachment-H', 'attachment-L', 'attachment-N',
+    ])
+    const select = sections[1].querySelector('select')
+    mocks.call.mockRejectedValueOnce(new Error('failed'))
+    select.value = 'Medium'
+    select.dispatchEvent(new Event('change'))
+    await vi.waitFor(() => expect(root.querySelector('[role="alert"]')).not.toBeNull())
+    expect(select.value).toBe('High')
+    expect(reload).not.toHaveBeenCalled()
+    mocks.call.mockResolvedValueOnce({})
+    select.value = 'Medium'
+    select.dispatchEvent(new Event('change'))
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    expect(mocks.call).toHaveBeenLastCalledWith('frappe.client.set_value', {
+      doctype: 'File',
+      name: 'H',
+      fieldname: 'custom_meeting_importance',
+      value: 'Medium',
+    })
+    await nextTick()
+  })
+})

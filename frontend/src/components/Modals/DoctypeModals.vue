@@ -1,6 +1,7 @@
 <template>
   <DoctypeModal
     v-if="doctypeModal.show.value"
+    :key="`${doctypeModal.doctype.value}:${doctypeModal.name.value || ''}`"
     v-model="doctypeModal.show.value"
     :doctypeTitle="doctypeModal.title.value"
     :doctype="doctypeModal.doctype.value"

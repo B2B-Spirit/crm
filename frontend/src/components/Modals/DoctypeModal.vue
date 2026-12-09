@@ -73,12 +73,10 @@
             class="mt-4 text-sm text-ink-gray-6"
           >
             {{ __('Meeting') }}:
-            <a
-              :href="`/app/crm-meeting-minutes/${encodeURIComponent(doc.custom_meeting || linkedMeeting)}`"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="text-ink-gray-8 underline"
-            >{{ doc.custom_meeting || linkedMeeting }}</a>
+            <MeetingRecordLink
+              :meeting="doc.custom_meeting || linkedMeeting"
+              :title="meetingTitle"
+            />
           </p>
           <ErrorMessage v-if="error" class="mt-4" :message="__(error)" />
         </div>
@@ -111,6 +109,7 @@ import EditIcon from '@/components/Icons/EditIcon.vue'
 import FieldLayout from '@/components/FieldLayout/FieldLayout.vue'
 import MeetingAttachments from '@/components/MeetingAttachments.vue'
 import MeetingTasks from '@/components/MeetingTasks.vue'
+import MeetingRecordLink from '@/components/MeetingRecordLink.vue'
 import CustomActions from '@/components/CustomActions.vue'
 import { useDocument } from '@/data/document'
 import { globalStore } from '@/stores/global'
@@ -158,6 +157,27 @@ const linkedMeeting = computed(() =>
   doc.value.reference_doctype === 'CRM Meeting Minutes'
     ? doc.value.reference_docname
     : '',
+)
+const meetingTitle = ref('')
+watch(
+  () => doc.value.custom_meeting || linkedMeeting.value,
+  async (name) => {
+    meetingTitle.value = ''
+    if (!name) return
+    try {
+      const result = await call('frappe.client.get_value', {
+        doctype: 'CRM Meeting Minutes',
+        filters: { name },
+        fieldname: 'title',
+      })
+      if ((doc.value.custom_meeting || linkedMeeting.value) === name) {
+        meetingTitle.value = result?.title || ''
+      }
+    } catch (err) {
+      toast.error(err.messages?.[0] || __('Could not load meeting title'))
+    }
+  },
+  { immediate: true },
 )
 const meetingAttachments = ref(null)
 const savingAttachments = ref(false)

@@ -551,6 +551,9 @@ function getParams() {
   const view_name = _view?.name || ''
   const view_type = _view?.type || route.params.viewType || 'list'
   const filters = (_view?.filters && JSON.parse(_view.filters)) || {}
+  if (props.options?.allTaskStatusesByDefault && !route.query.view) {
+    delete filters.status
+  }
   const order_by = _view?.order_by || 'modified desc'
   const group_by_field = _view?.group_by_field || 'owner'
   const columns = _view?.columns || ''
@@ -615,6 +618,7 @@ listResource = createResource({
     route.query.view,
     route.params.viewType,
     ...pageFiltersKey,
+    ...(props.options?.allTaskStatusesByDefault ? ['all-task-statuses'] : []),
   ],
   auto: true,
   onSuccess(data) {
@@ -1779,6 +1783,17 @@ watch(
 
 watch([() => route, () => route.params.viewType], (value, old_value) => {
   if (value[0] === old_value[0] && value[1] === value[0]) return
+  if (props.options?.allTaskStatusesByDefault) {
+    const query = { ...value[0].query }
+    const oldQuery = { ...old_value[0].query }
+    delete query.open
+    delete oldQuery.open
+    if (
+      value[0].path === old_value[0].path &&
+      value[1] === old_value[1] &&
+      _.isEqual(query, oldQuery)
+    ) return
+  }
   reload()
 })
 </script>

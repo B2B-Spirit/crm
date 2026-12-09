@@ -412,7 +412,14 @@ def add_meeting_link_fields():
 					"options": "CRM Meeting Minutes",
 					"insert_after": "attached_to_name",
 					"read_only": 1,
-				}
+				},
+				{
+					"fieldname": "custom_meeting_importance",
+					"label": "Attachment Importance",
+					"fieldtype": "Select",
+					"options": "\nLow\nMedium\nHigh",
+					"insert_after": "custom_meeting",
+				},
 			],
 		},
 		ignore_validate=True,

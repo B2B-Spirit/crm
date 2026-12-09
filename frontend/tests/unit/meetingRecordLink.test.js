@@ -1,5 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from 'vue'
+
+const navigation = vi.hoisted(() => ({ push: vi.fn() }))
+vi.mock('vue-router', () => ({ useRouter: () => navigation }))
 
 describe('MeetingRecordLink', () => {
   let app
@@ -27,11 +30,12 @@ describe('MeetingRecordLink', () => {
     app.config.globalProperties.__ = globalThis.__
     app.mount(root)
 
-    const link = root.querySelector('a')
+    const link = root.querySelector('button')
     expect(link.textContent).toContain('Test Meeting')
-    expect(link.getAttribute('href')).toBe(
-      '/app/crm-meeting-minutes/MEETING-1',
-    )
-    expect(link.getAttribute('target')).toBe('_blank')
+    link.click()
+    expect(navigation.push).toHaveBeenCalledWith({
+      name: 'Meetings',
+      query: { open: 'MEETING-1' },
+    })
   })
 })

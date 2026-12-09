@@ -20,6 +20,9 @@ MEETING_TASK_SERVER_SCRIPT = dedent(
 	elif doc.get("organization"):
 	    reference_doctype = "CRM Organization"
 	    reference_docname = doc.get("organization")
+	else:
+	    reference_doctype = "CRM Meeting Minutes"
+	    reference_docname = doc.name
 
 	status_map = {
 	    "Open": "Todo",
@@ -27,8 +30,6 @@ MEETING_TASK_SERVER_SCRIPT = dedent(
 	    "Completed": "Done",
 	    "Cancelled": "Canceled",
 	}
-	action_items_waiting_for_link = False
-
 	for item in action_items:
 	    action_text = (item.get("action_item") or "").strip()
 	    if not action_text:
@@ -52,11 +53,10 @@ MEETING_TASK_SERVER_SCRIPT = dedent(
 	        task.due_date = due_date
 	        task.priority = priority
 	        task.custom_meeting = doc.name
-	        if reference_doctype:
-	            task.reference_doctype = reference_doctype
-	            task.reference_docname = reference_docname
+	        task.reference_doctype = reference_doctype
+	        task.reference_docname = reference_docname
 	        task.save()
-	    elif reference_doctype:
+	    else:
 	        description_text = action_text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 	        meeting_title = (
 	            (doc.get("title") or doc.name)
@@ -79,11 +79,6 @@ MEETING_TASK_SERVER_SCRIPT = dedent(
 	        }).insert()
 	        item.crm_task = task.name
 	        frappe.db.set_value("CRM Meeting Action Item", item.name, "crm_task", task.name)
-	    else:
-	        action_items_waiting_for_link = True
-
-	if action_items_waiting_for_link:
-	    frappe.msgprint("Some action items were not made into CRM Tasks because this meeting has no linked Deal, Organization, or Lead.")
 	'''
 )
 

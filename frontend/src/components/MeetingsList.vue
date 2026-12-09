@@ -45,6 +45,7 @@
 import { useDoctypeModal } from '@/composables/doctypeModal'
 import { call, toast } from 'frappe-ui'
 import { ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 const props = defineProps({
   referenceDoctype: { type: String, default: '' },
@@ -94,6 +95,8 @@ async function loadMeetings(append = false) {
 }
 
 const { showModal } = useDoctypeModal()
+const route = useRoute()
+const router = useRouter()
 async function openMeeting(name = null) {
   if (openingMeeting.value) return
   const defaults = {}
@@ -139,6 +142,18 @@ async function openMeeting(name = null) {
 watch(
   () => [props.referenceDoctype, props.referenceName],
   () => loadMeetings(),
+  { immediate: true },
+)
+
+watch(
+  () => route.name === 'Meetings' && route.query.open,
+  (name) => {
+    if (typeof name !== 'string' || !name) return
+    openMeeting(name)
+    const query = { ...route.query }
+    delete query.open
+    router.replace({ query })
+  },
   { immediate: true },
 )
 </script>

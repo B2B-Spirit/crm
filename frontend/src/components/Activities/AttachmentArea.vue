@@ -1,6 +1,17 @@
 <template>
   <div v-if="attachments.length">
-    <div v-for="(attachment, i) in attachments" :key="attachment.name">
+    <p v-if="error" role="alert" class="mb-2 text-ink-red-4">{{ error }}</p>
+    <section v-for="group in attachmentGroups" :key="group.name" class="mb-5">
+      <header class="flex items-center justify-between gap-2 rounded-4 bg-surface-gray-1 px-3 py-2">
+        <h3 class="font-semibold text-ink-gray-9">{{ group.title }}</h3>
+        <MeetingRecordLink v-if="group.name" :meeting="group.name" :title="group.title" />
+      </header>
+    <div
+      v-for="(attachment, i) in group.items"
+      :id="`attachment-${attachment.name}`"
+      :key="attachment.name"
+      :class="{ 'rounded-4 ring-2 ring-outline-gray-4': route.query.attachment === attachment.name }"
+    >
       <div
         class="activity flex justify-between gap-2 hover:bg-surface-sidebar rounded-4 text-base p-2.5 cursor-pointer"
         @click="openFile(attachment)"
@@ -38,6 +49,21 @@
         </div>
         <div class="flex flex-col items-end gap-2 flex-shrink-0">
           <TimelineTimestamp :date="attachment.creation" />
+          <label class="flex items-center gap-1 text-sm text-ink-gray-7" @click.stop>
+            <span>{{ __('Importance') }}</span>
+            <select
+              class="rounded border border-outline-gray-2 bg-surface-base p-1 text-ink-gray-8"
+              :value="attachment.custom_meeting_importance || ''"
+              :disabled="saving === attachment.name"
+              @change="setImportance(attachment, $event)"
+              @click.stop
+            >
+              <option value="">{{ __('Not set') }}</option>
+              <option value="High">{{ __('High') }}</option>
+              <option value="Medium">{{ __('Medium') }}</option>
+              <option value="Low">{{ __('Low') }}</option>
+            </select>
+          </label>
           <div class="flex gap-1">
             <Button
               :tooltip="
@@ -74,10 +100,11 @@
         </div>
       </div>
       <div
-        v-if="i < attachments.length - 1"
+        v-if="i < group.items.length - 1"
         class="mx-2 h-px border-t border-outline-elevation-2"
       />
     </div>
+    </section>
   </div>
 </template>
 <script setup>
@@ -89,14 +116,66 @@ import { globalStore } from '@/stores/global'
 import { call } from 'frappe-ui'
 import TimelineTimestamp from '@/components/Activities/TimelineTimestamp.vue'
 import { convertSize, isImage } from '@/utils'
+import { groupByMeeting } from '@/utils/meetingGroups'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
-defineProps({
+const props = defineProps({
   attachments: { type: Array, default: () => [] },
 })
 
 const emit = defineEmits(['reload'])
 
 const { $dialog } = globalStore()
+const route = useRoute()
+const error = ref('')
+const saving = ref('')
+const attachmentGroups = computed(() => {
+  const { groups, unsorted } = groupByMeeting(props.attachments)
+  const importance = { High: 3, Medium: 2, Low: 1 }
+  return [
+    ...(unsorted.length ? [{ name: '', title: __('Unsorted attachments'), items: unsorted }] : []),
+    ...groups.map((group) => ({
+      ...group,
+      title: group.title || __('Meeting title unavailable'),
+    })),
+  ].map((group) => ({
+    ...group,
+    items: [...group.items].sort(
+      (a, b) => (importance[b.custom_meeting_importance] || 0) -
+        (importance[a.custom_meeting_importance] || 0),
+    ),
+  }))
+})
+
+watch(
+  () => [route.query.attachment, props.attachments],
+  async ([name]) => {
+    if (typeof name !== 'string') return
+    await nextTick()
+    document.getElementById(`attachment-${name}`)?.scrollIntoView({ block: 'center' })
+  },
+  { immediate: true },
+)
+
+async function setImportance(attachment, event) {
+  saving.value = attachment.name
+  error.value = ''
+  try {
+    await call('frappe.client.set_value', {
+      doctype: 'File',
+      name: attachment.name,
+      fieldname: 'custom_meeting_importance',
+      value: event.target.value,
+    })
+    emit('reload')
+  } catch (err) {
+    event.target.value = attachment.custom_meeting_importance || ''
+    error.value = err.messages?.[0] || __('Could not update attachment importance')
+  } finally {
+    saving.value = ''
+  }
+}
 
 function openFile(attachment) {
   window.open(attachment.file_url, '_blank')

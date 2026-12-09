@@ -25,6 +25,7 @@
     doctype="CRM Task"
     :options="{
       allowedViews: ['list', 'kanban'],
+      allTaskStatusesByDefault: true,
     }"
   />
   <KanbanView
@@ -127,9 +128,7 @@
             variant="ghost"
             size="sm"
             :label="
-              getRow(itemName, 'reference_doctype').label == 'CRM Deal'
-                ? __('Deal')
-                : __('Lead')
+              referenceLabel(getRow(itemName, 'reference_doctype').label)
             "
             :iconRight="ArrowUpRightIcon"
             @click.stop="
@@ -255,7 +254,7 @@ import { useCrmOnboarding } from '@/composables/onboarding'
 import { Tooltip, Dropdown, call } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
 import { ListFooter } from 'frappe-ui/experimental'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 const { getFormattedPercent, getFormattedFloat, getFormattedCurrency } =
   getMeta('CRM Task')
@@ -264,6 +263,7 @@ const { completeStep } = useCrmOnboarding()
 const { capture } = useTelemetry()
 
 const router = useRouter()
+const route = useRoute()
 
 const tasksListView = ref(null)
 
@@ -297,7 +297,6 @@ const rows = computed(() => {
     return getKanbanRows(tasks.value.data.data, tasks.value.data.fields)
   }
 
-  openTaskFromURL()
   return parseRows(tasks.value?.data.data, tasks.value?.data.columns)
 })
 
@@ -489,22 +488,37 @@ function actions(name) {
 
 function redirect(doctype, docname) {
   if (!docname) return
-  let name = doctype == 'CRM Deal' ? 'Deal' : 'Lead'
-  let params = { leadId: docname }
-  if (name == 'Deal') {
-    params = { dealId: docname }
+  if (doctype === 'CRM Meeting Minutes') {
+    router.push({ name: 'Meetings', query: { open: docname } })
+    return
   }
-  router.push({ name: name, params: params })
+  const targets = {
+    'CRM Deal': { name: 'Deal', params: { dealId: docname } },
+    'CRM Lead': { name: 'Lead', params: { leadId: docname } },
+    'CRM Organization': { name: 'Organization', params: { organizationId: docname } },
+  }
+  if (targets[doctype]) router.push(targets[doctype])
 }
 
-const openTaskFromURL = () => {
-  const searchParams = new URLSearchParams(window.location.search)
-  const taskName = searchParams.get('open')
-
-  if (taskName && rows.value?.length) {
-    showTask(parseInt(taskName))
-    searchParams.delete('open')
-    window.history.replaceState(null, '', window.location.pathname)
+function referenceLabel(doctype) {
+  const labels = {
+    'CRM Deal': __('Deal'),
+    'CRM Lead': __('Lead'),
+    'CRM Organization': __('Organization'),
+    'CRM Meeting Minutes': __('Meeting'),
   }
+  return labels[doctype] || doctype
 }
+
+watch(
+  () => route.query.open,
+  (taskName) => {
+    if (typeof taskName !== 'string' || !taskName) return
+    showTask(taskName)
+    const query = { ...route.query }
+    delete query.open
+    router.replace({ query })
+  },
+  { immediate: true },
+)
 </script>
