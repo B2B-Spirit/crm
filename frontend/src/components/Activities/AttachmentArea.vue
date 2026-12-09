@@ -10,7 +10,6 @@
       v-for="(attachment, i) in group.items"
       :id="`attachment-${attachment.name}`"
       :key="attachment.name"
-      :class="{ 'rounded-4 ring-2 ring-outline-gray-4': route.query.attachment === attachment.name }"
     >
       <div
         class="activity flex justify-between gap-2 hover:bg-surface-sidebar rounded-4 text-base p-2.5 cursor-pointer"

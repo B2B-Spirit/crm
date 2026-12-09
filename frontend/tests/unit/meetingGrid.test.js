@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 
+const navigation = vi.hoisted(() => ({ push: vi.fn() }))
+vi.mock('vue-router', async (importOriginal) => ({
+  ...await importOriginal(),
+  useRouter: () => navigation,
+}))
 vi.mock('@/stores/meta', () => ({
   getMeta: () => ({
     getGridViewSettings: () => [],
@@ -72,4 +77,41 @@ describe('meeting grid rows', () => {
     },
     30000,
   )
+
+  it('opens the linked task from its action-item row without linking unsaved rows', async () => {
+    globalThis.__ = (text) => text
+    const { default: Grid } = await import('@/components/Controls/Grid.vue')
+    const { useDoctypeModal } = await import('@/composables/doctypeModal')
+    const modal = useDoctypeModal()
+    modal.show.value = true
+    root = document.createElement('div')
+    document.body.appendChild(root)
+    app = createApp(Grid, {
+      doctype: 'CRM Meeting Action Item',
+      parentDoctype: 'CRM Meeting Minutes',
+      parentFieldname: 'action_items',
+      modelValue: [
+        { name: 'A1', action_item: 'Call', crm_task: 42 },
+        { name: 'A2', action_item: 'New action' },
+      ],
+    })
+    app.config.globalProperties.__ = globalThis.__
+    // eslint-disable-next-line vue/no-reserved-component-names
+    app.component('Button', defineComponent({
+      props: ['label'],
+      setup: (props, { attrs }) => () => h('button', attrs, props.label),
+    }))
+    app.mount(root)
+    const rows = root.querySelectorAll('.grid-row')
+    expect(rows[0].textContent).toContain('Open task')
+    expect(rows[1].textContent).not.toContain('Open task')
+    ;[...rows[0].querySelectorAll('button')]
+      .find((button) => button.textContent === 'Open task')
+      .click()
+    expect(modal.show.value).toBe(false)
+    expect(navigation.push).toHaveBeenCalledWith({
+      name: 'Tasks',
+      query: { open: '42' },
+    })
+  })
 })

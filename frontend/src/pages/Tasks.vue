@@ -5,8 +5,8 @@
     </template>
     <template #right-header>
       <CustomActions
-        v-if="tasksListView?.customListActions"
-        :actions="tasksListView.customListActions"
+        v-if="tasksListViews?.[0]?.customListActions"
+        :actions="tasksListViews[0].customListActions"
       />
       <Button
         variant="solid"
@@ -157,26 +157,26 @@
     v-else-if="tasks.data && rows.length && tasks.data.view_type !== 'kanban'"
     class="space-y-5 px-3 pb-4 sm:px-5"
   >
-    <p v-if="meetingTitleError" role="alert" class="text-ink-red-4">
-      {{ meetingTitleError }}
+    <p v-if="referenceTitleError" role="alert" class="text-ink-red-4">
+      {{ referenceTitleError }}
     </p>
-    <MeetingTaskGroups
-      :tasks="meetingTasks"
-      :meeting-titles="meetingTitles"
-      @showTask="showTask"
-    />
-    <section>
-      <h2 class="mb-3 text-lg font-semibold text-ink-gray-9">
-        {{ __('Unsorted tasks') }}
-      </h2>
-      <p v-if="!unsortedTasks.length" class="text-sm text-ink-gray-5">
-        {{ __('No unsorted tasks') }}
-      </p>
+    <section v-for="group in taskGroups" :key="group.key">
+      <div class="mb-3 flex items-center justify-between gap-2">
+        <h2 class="text-lg font-semibold text-ink-gray-9">
+          {{ group.doctype ? referenceGroupTitle(group) : __('Unsorted tasks') }}
+        </h2>
+        <Button
+          v-if="group.doctype"
+          variant="outline"
+          :label="group.doctype === 'CRM Deal' ? __('Open deal') : __('Open lead')"
+          iconLeft="lucide-external-link"
+          @click="redirect(group.doctype, group.name)"
+        />
+      </div>
       <TasksListView
-        v-else
-        ref="tasksListView"
+        ref="tasksListViews"
         v-model:list="tasks"
-        :rows="unsortedTasks"
+        :rows="group.items"
         :columns="columns"
         :options="{
           showTooltip: false,
@@ -190,9 +190,7 @@
         @applyFilter="(data) => viewControls.applyFilter(data)"
         @applyLikeFilter="(data) => viewControls.applyLikeFilter(data)"
         @likeDoc="(data) => viewControls.likeDoc(data)"
-        @selectionsChanged="
-          (selections) => viewControls.updateSelections(selections)
-        "
+        @selectionsChanged="(selections) => updateGroupSelections(group.key, selections)"
       />
     </section>
     <ListFooter
@@ -240,7 +238,7 @@ import TaskIcon from '@/components/Icons/TaskIcon.vue'
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import ViewControls from '@/components/ViewControls.vue'
 import TasksListView from '@/components/ListViews/TasksListView.vue'
-import MeetingTaskGroups from '@/components/MeetingTaskGroups.vue'
+import { groupTasksByReference } from '@/utils/taskReferenceGroups'
 import EmptyState from '@/components/ListViews/EmptyState.vue'
 import KanbanView from '@/components/Kanban/KanbanView.vue'
 import DeleteLinkedDocModal from '@/components/DeleteLinkedDocModal.vue'
@@ -265,7 +263,7 @@ const { capture } = useTelemetry()
 const router = useRouter()
 const route = useRoute()
 
-const tasksListView = ref(null)
+const tasksListViews = ref([])
 
 // tasks data is loaded in the ViewControls component
 const tasks = ref({})
@@ -273,9 +271,10 @@ const loadMore = ref(1)
 const triggerResize = ref(1)
 const updatedPageCount = ref(20)
 const viewControls = ref(null)
-const meetingTitles = ref({})
-const meetingTitleError = ref('')
-let meetingTitleRequestId = 0
+const referenceTitles = ref({})
+const referenceTitleError = ref('')
+let referenceTitleRequestId = 0
+const groupSelections = new Map()
 
 const showDeleteTaskModal = ref(false)
 const taskToDelete = ref(null)
@@ -300,46 +299,77 @@ const rows = computed(() => {
   return parseRows(tasks.value?.data.data, tasks.value?.data.columns)
 })
 
-function getMeetingName(value) {
-  if (typeof value === 'string') return value
-  return value?.value || value?.name || ''
+const taskGroups = computed(() => {
+  const { groups, unsorted } = groupTasksByReference(rows.value)
+  return [
+    ...groups,
+    ...(unsorted.length ? [{ key: 'unsorted', items: unsorted }] : []),
+  ]
+})
+
+const referenceGroups = computed(() =>
+  taskGroups.value.filter((group) => group.doctype),
+)
+
+function updateGroupSelections(key, selections) {
+  if (selections.size) groupSelections.set(key, new Set(selections))
+  else groupSelections.delete(key)
+  syncSelections()
 }
 
-const meetingTasks = computed(() =>
-  rows.value.filter((task) => getMeetingName(task.custom_meeting)),
-)
-const unsortedTasks = computed(() =>
-  rows.value.filter((task) => !getMeetingName(task.custom_meeting)),
-)
-const meetingNames = computed(() => [
-  ...new Set(
-    meetingTasks.value.map((task) => getMeetingName(task.custom_meeting)),
-  ),
-])
+function syncSelections() {
+  viewControls.value?.updateSelections(
+    new Set([...groupSelections.values()].flatMap((selection) => [...selection])),
+  )
+}
+
+watch(taskGroups, (groups) => {
+  const available = new Map(groups.map((group) => [group.key, new Set(group.items.map((item) => item.name))]))
+  for (const [key, selection] of groupSelections) {
+    const remaining = new Set([...selection].filter((name) => available.get(key)?.has(name)))
+    if (remaining.size) groupSelections.set(key, remaining)
+    else groupSelections.delete(key)
+  }
+  syncSelections()
+})
+
+function referenceGroupTitle(group) {
+  const label = group.doctype === 'CRM Deal' ? __('Deal') : __('Lead')
+  const title = referenceTitles.value[group.key]
+  return title && title !== group.name
+    ? `${label}: ${title} (${group.name})`
+    : `${label}: ${group.name}`
+}
 
 watch(
-  meetingNames,
-  async (names) => {
-    const requestId = ++meetingTitleRequestId
-    meetingTitles.value = {}
-    meetingTitleError.value = ''
-    if (!names.length) return
+  referenceGroups,
+  async (groups) => {
+    const requestId = ++referenceTitleRequestId
+    referenceTitles.value = {}
+    referenceTitleError.value = ''
+    if (!groups.length) return
 
     try {
-      const meetings = await call('frappe.client.get_list', {
-        doctype: 'CRM Meeting Minutes',
-        fields: ['name', 'title'],
-        filters: { name: ['in', names] },
-        limit_page_length: names.length,
-      })
-      if (requestId !== meetingTitleRequestId) return
-      meetingTitles.value = Object.fromEntries(
-        meetings.map((meeting) => [meeting.name, meeting.title]),
-      )
+      const results = await Promise.all(['CRM Deal', 'CRM Lead'].map(async (doctype) => {
+        const names = groups.filter((group) => group.doctype === doctype).map((group) => group.name)
+        if (!names.length) return []
+        const records = await call('frappe.client.get_list', {
+          doctype,
+          fields: doctype === 'CRM Deal' ? ['name', 'organization', 'lead_name'] : ['name', 'lead_name'],
+          filters: { name: ['in', names] },
+          limit_page_length: names.length,
+        })
+        return records.map((record) => [
+          `${doctype}:${record.name}`,
+          record.organization || record.lead_name || record.name,
+        ])
+      }))
+      if (requestId !== referenceTitleRequestId) return
+      referenceTitles.value = Object.fromEntries(results.flat())
     } catch (error) {
-      if (requestId === meetingTitleRequestId) {
-        meetingTitleError.value =
-          error.messages?.[0] || __('Could not load meeting titles')
+      if (requestId === referenceTitleRequestId) {
+        referenceTitleError.value =
+          error.messages?.[0] || __('Could not load deal or lead names')
       }
     }
   },

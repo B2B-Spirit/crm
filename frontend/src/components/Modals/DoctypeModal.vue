@@ -64,10 +64,6 @@
             :doc="createdRecord || doc"
             :docname="createdRecord?.name || doc.name || docname"
           />
-          <MeetingTasks
-            v-if="isMeeting && (createdRecord?.name || doc.name || docname)"
-            :docname="createdRecord?.name || doc.name || docname"
-          />
           <p
             v-if="doctype === 'CRM Task' && (doc.custom_meeting || linkedMeeting)"
             class="mt-4 text-sm text-ink-gray-6"
@@ -108,7 +104,6 @@
 import EditIcon from '@/components/Icons/EditIcon.vue'
 import FieldLayout from '@/components/FieldLayout/FieldLayout.vue'
 import MeetingAttachments from '@/components/MeetingAttachments.vue'
-import MeetingTasks from '@/components/MeetingTasks.vue'
 import MeetingRecordLink from '@/components/MeetingRecordLink.vue'
 import CustomActions from '@/components/CustomActions.vue'
 import { useDocument } from '@/data/document'

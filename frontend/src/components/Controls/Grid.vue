@@ -52,6 +52,12 @@
             >
           </div>
         </div>
+        <div
+          v-if="isMeetingActionItems"
+          class="flex w-28 shrink-0 items-center justify-center border-r border-outline-gray-2 px-2"
+        >
+          {{ __('Task') }}
+        </div>
         <div class="flex items-center justify-center w-12 shrink-0">
           <Button
             :tooltip="__('Edit Grid Fields')"
@@ -416,6 +422,20 @@
                 </template>
               </div>
               <div
+                v-if="isMeetingActionItems"
+                class="flex h-9.5 w-28 shrink-0 items-center justify-center border-r border-outline-elevation-2 bg-surface-base px-2"
+              >
+                <button
+                  v-if="row.crm_task"
+                  type="button"
+                  class="text-sm text-ink-gray-8 underline"
+                  @click.stop="openMeetingTask(row.crm_task)"
+                >
+                  {{ __('Open task') }}
+                </button>
+                <span v-else class="text-sm text-ink-gray-5">-</span>
+              </div>
+              <div
                 class="edit-row flex items-center justify-center w-12 shrink-0"
               >
                 <Button
@@ -505,6 +525,7 @@ import { getMeta } from '@/stores/meta'
 import { parseLinkFilters } from '@/utils/fieldTransforms'
 import { isFetchedFromLink } from '@/utils/fetchFrom'
 import { createDocument } from '@/composables/document'
+import { useDoctypeModal } from '@/composables/doctypeModal'
 import {
   FormControl,
   Checkbox,
@@ -517,6 +538,7 @@ import {
 } from 'frappe-ui'
 import Draggable from 'vuedraggable'
 import { ref, reactive, computed, inject, provide } from 'vue'
+import { useRouter } from 'vue-router'
 
 const props = defineProps({
   label: { type: String, default: '' },
@@ -525,6 +547,16 @@ const props = defineProps({
   parentFieldname: { type: String, required: true },
   overrides: { type: Object, default: () => ({}) },
 })
+
+const isMeetingActionItems = computed(
+  () => props.parentDoctype === 'CRM Meeting Minutes' && props.parentFieldname === 'action_items',
+)
+const router = useRouter()
+const { show } = useDoctypeModal()
+function openMeetingTask(name) {
+  show.value = false
+  router.push({ name: 'Tasks', query: { open: String(name) } })
+}
 
 const restrictedFieldTypes = [
   'Section Break',

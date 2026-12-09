@@ -82,3 +82,16 @@ class TestListViewColumns(CRMTestCase):
 
 		self.assertEqual([f["fieldname"] for f in filters], ["name", "reference_doctype", "status"])
 		self.assertEqual(filters[0]["fieldtype"], "Data")
+
+	def test_task_custom_columns_include_references_for_grouping(self):
+		result = get_data(
+			doctype="CRM Task",
+			filters={},
+			order_by="modified desc",
+			page_length=1,
+			view={"view_type": "list"},
+			columns=json.dumps([{"label": "Title", "type": "Data", "key": "title", "width": "8rem"}]),
+			rows=json.dumps(["name", "title"]),
+		)
+		self.assertIn("reference_doctype", result["rows"])
+		self.assertIn("reference_docname", result["rows"])

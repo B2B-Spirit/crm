@@ -2,14 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick } from 'vue'
 
-const mocks = vi.hoisted(() => ({ call: vi.fn(), push: vi.fn() }))
+const mocks = vi.hoisted(() => ({ call: vi.fn(), push: vi.fn(), query: {} }))
 vi.mock('frappe-ui', () => ({
   call: mocks.call,
   Tooltip: { template: '<div><slot /></div>' },
   Dropdown: { template: '<div><slot /></div>' },
 }))
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: {} }),
+  useRoute: () => ({ query: mocks.query }),
   useRouter: () => ({ push: mocks.push }),
 }))
 vi.mock('@/stores/global', () => ({ globalStore: () => ({ $dialog: vi.fn() }) }))
@@ -37,6 +37,7 @@ describe('meeting activity groups', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.query = {}
     globalThis.__ = (text) => text
     root = document.createElement('div')
     document.body.appendChild(root)
@@ -112,5 +113,17 @@ describe('meeting activity groups', () => {
       value: 'Medium',
     })
     await nextTick()
+  })
+
+  it('scrolls to a linked attachment without outlining it', async () => {
+    const { default: AttachmentArea } = await import('@/components/Activities/AttachmentArea.vue')
+    mocks.query = { attachment: 'H' }
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    mount(AttachmentArea, {
+      attachments: [{ name: 'H', file_name: 'File', custom_meeting: 'M1', meeting_title: 'Planning' }],
+    })
+    await vi.waitFor(() => expect(scroll).toHaveBeenCalled())
+    expect(root.querySelector('#attachment-H').className).not.toContain('ring')
   })
 })

@@ -400,7 +400,9 @@ def get_data(
 			rows.append(group_by_field)
 
 		if doctype == "CRM Task":
-			for fieldname in ("title", "status", "due_date", "custom_meeting"):
+			for fieldname in (
+				"title", "status", "due_date", "custom_meeting", "reference_doctype", "reference_docname"
+			):
 				if meta.has_field(fieldname) and fieldname not in rows:
 					rows.append(fieldname)
 
