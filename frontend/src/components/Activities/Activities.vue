@@ -5,6 +5,7 @@
     v-model:showWhatsappTemplates="showWhatsappTemplates"
     v-model:showFilesUploader="showFilesUploader"
     v-model:emailBox="emailBox"
+    v-model:attachmentSort="attachmentSort"
     :title="title"
     :doc="doc"
     :whatsappBox="whatsappBox"
@@ -118,6 +119,7 @@
       >
         <AttachmentArea
           :attachments="activities"
+          :sort-by="attachmentSort"
           @reload="all_activities.reload() && scroll()"
         />
       </div>
@@ -561,7 +563,7 @@ import AllModals from '@/components/Activities/AllModals.vue'
 import FilesUploader from '@/components/FilesUploader/FilesUploader.vue'
 import TimelineTimestamp from '@/components/Activities/TimelineTimestamp.vue'
 import { startCase } from '@/utils'
-import { parseActivityHash } from '@/utils/activityHash'
+import { isActivityTabValue, parseActivityHash } from '@/utils/activityHash'
 import { globalStore } from '@/stores/global'
 import { usersStore } from '@/stores/users'
 import { useTimelinePreferences } from '@/composables/useTimelinePreferences'
@@ -657,6 +659,7 @@ const all_activities = createResource({
 })
 
 const showWhatsappTemplates = ref(false)
+const attachmentSort = ref('importance')
 
 const whatsappMessages = createResource({
   url: 'crm.api.whatsapp.get_whatsapp_messages',
@@ -698,10 +701,7 @@ onMounted(() => {
 
   nextTick(() => {
     const hash = route.hash.slice(1) || null
-    let tabNames = props.tabs?.map((tab) => tab.name)
-    if (!tabNames?.includes(hash)) {
-      scroll(hash)
-    }
+    if (!isActivityTabValue(hash, props.tabs)) scroll(hash)
   })
 })
 
@@ -720,10 +720,7 @@ function linkedRow(hash) {
 
 function scrollToHash(hash) {
   const id = parseActivityHash(hash).anchor || null
-  let tabNames = props.tabs?.map((tab) => tab.name)
-  if (!tabNames?.includes(id)) {
-    scroll(id)
-  }
+  if (!isActivityTabValue(id, props.tabs)) scroll(id)
 }
 
 function handleDocinfoUpdate({ doc, key }) {
@@ -985,7 +982,11 @@ watch([reload, reload_email], ([reload_value, reload_email_value]) => {
 })
 
 function scroll(hash) {
-  if (['tasks', 'notes'].includes(route.hash?.slice(1))) return
+  const routeHash = route.hash?.slice(1)
+  if (
+    ['tasks', 'notes'].includes(routeHash) ||
+    isActivityTabValue(routeHash, props.tabs)
+  ) return
   setTimeout(() => {
     let el
     if (!hash) {

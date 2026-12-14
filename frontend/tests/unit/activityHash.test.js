@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import {
   activityHashFor,
+  isActivityTabValue,
   parseActivityHash,
   withHash,
 } from '@/utils/activityHash'
@@ -44,6 +45,15 @@ describe('activityHashFor', () => {
     expect(activityHashFor({ source_doctype: 'Comment', hash: 'c1' })).toBe(
       '#c1',
     )
+  })
+})
+
+describe('isActivityTabValue', () => {
+  it('matches the URL value rather than the display name', () => {
+    const tabs = [{ name: 'Attachments', value: 'attachments' }]
+
+    expect(isActivityTabValue('attachments', tabs)).toBe(true)
+    expect(isActivityTabValue('Attachments', tabs)).toBe(false)
   })
 })
 

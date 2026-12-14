@@ -17,6 +17,11 @@ vi.mock('@/stores/global', () => ({ globalStore: () => ({ $dialog: vi.fn() }) })
 vi.mock('@/stores/users', () => ({
   usersStore: () => ({ getUser: () => ({ full_name: 'User' }) }),
 }))
+vi.mock('@/composables/whatsapp', () => ({ whatsappEnabled: { value: false } }))
+vi.mock('@/composables/telephony', () => ({ callEnabled: { value: false } }))
+vi.mock('@/components/MultiActionButton.vue', () => ({
+  default: { template: '<div />' },
+}))
 vi.mock('@/components/UserAvatar.vue', () => ({ default: { template: '<span />' } }))
 vi.mock('@/components/Activities/TimelineTimestamp.vue', () => ({
   default: { template: '<span />' },
@@ -99,6 +104,43 @@ describe('meeting activity groups', () => {
     expect(root.querySelector('#meeting-task-group-M1')).not.toBeNull()
   })
 
+  it('does not scroll the task tab without a meeting redirect', async () => {
+    const { default: TaskArea } = await import('@/components/Activities/TaskArea.vue')
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    mount(TaskArea, {
+      tasks: [{ name: 'T1', title: 'Regular task' }],
+      modalRef: { showTask: vi.fn(), updateTaskStatus: vi.fn() },
+    })
+    await nextTick()
+    expect(scroll).not.toHaveBeenCalled()
+  })
+
+  it('offers attachment sorting beside the heading', async () => {
+    const { default: ActivityHeader } = await import(
+      '@/components/Activities/ActivityHeader.vue'
+    )
+    const updateSort = vi.fn()
+    mount(ActivityHeader, {
+      title: 'Attachments',
+      attachmentSort: 'importance',
+      'onUpdate:attachmentSort': updateSort,
+      doc: {},
+      modalRef: {},
+      whatsappBox: {},
+    })
+    const select = root.querySelector('select')
+    expect(select.getAttribute('aria-label')).toBe('Sort attachments')
+    expect([...select.options].map((option) => option.textContent)).toEqual([
+      'Importance',
+      'Alphabetical',
+    ])
+    select.value = 'alphabetical'
+    select.dispatchEvent(new Event('change'))
+    await nextTick()
+    expect(updateSort).toHaveBeenLastCalledWith('alphabetical')
+  })
+
   it('opens an unlinked meeting on the general Meetings page', async () => {
     const { default: TaskArea } = await import('@/components/Activities/TaskArea.vue')
     mount(TaskArea, {
@@ -157,6 +199,41 @@ describe('meeting activity groups', () => {
       value: 'Medium',
     })
     await nextTick()
+  })
+
+  it('sorts attachments alphabetically within their existing groups', async () => {
+    const { default: AttachmentArea } = await import('@/components/Activities/AttachmentArea.vue')
+    mount(AttachmentArea, {
+      sortBy: 'alphabetical',
+      attachments: [
+        { name: 'L', file_name: 'zebra.txt', custom_meeting: 'M1', meeting_title: 'Planning' },
+        { name: 'U2', file_name: 'Zulu.txt' },
+        { name: 'A', file_name: 'alpha.txt', custom_meeting: 'M1', meeting_title: 'Planning' },
+        { name: 'U1', file_name: 'beta.txt' },
+      ],
+    })
+    const sections = [...root.querySelectorAll('section')]
+    expect(sections.map((section) => section.querySelector('h3').textContent)).toEqual([
+      'Unsorted attachments',
+      'Planning',
+    ])
+    expect([...sections[0].querySelectorAll('[id^="attachment-"]')].map((el) => el.id)).toEqual([
+      'attachment-U1', 'attachment-U2',
+    ])
+    expect([...sections[1].querySelectorAll('[id^="attachment-"]')].map((el) => el.id)).toEqual([
+      'attachment-A', 'attachment-L',
+    ])
+  })
+
+  it('does not scroll to an attachment without a meeting redirect', async () => {
+    const { default: AttachmentArea } = await import('@/components/Activities/AttachmentArea.vue')
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    mount(AttachmentArea, {
+      attachments: [{ name: 'A', file_name: 'File' }],
+    })
+    await nextTick()
+    expect(scroll).not.toHaveBeenCalled()
   })
 
   it('scrolls to a linked attachment without outlining it', async () => {

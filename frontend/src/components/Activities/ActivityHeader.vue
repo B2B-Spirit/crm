@@ -1,10 +1,26 @@
 <template>
   <div
     v-if="title !== 'Data'"
-    class="mx-3 my-3 flex items-center justify-between text-lg-medium sm:mx-10 sm:mb-4 sm:mt-8"
+    class="mx-3 my-3 flex flex-wrap items-center justify-between gap-2 text-lg-medium sm:mx-10 sm:mb-4 sm:mt-8"
   >
-    <div class="flex h-8 items-center text-2xl-semibold text-ink-gray-8">
-      {{ __(title) }}
+    <div class="flex h-8 items-center gap-2">
+      <div class="text-2xl-semibold text-ink-gray-8">
+        {{ __(title) }}
+      </div>
+      <span v-if="title == 'Attachments'" class="relative inline-flex">
+        <select
+          v-model="attachmentSort"
+          :aria-label="__('Sort attachments')"
+          class="h-8 min-w-[8rem] appearance-none rounded-4 border border-outline-gray-2 bg-surface-base py-1 pl-2 pr-7 text-sm text-ink-gray-8 shadow-sm transition-colors hover:border-outline-gray-3 focus:border-outline-gray-4 focus:outline-none focus:ring-1 focus:ring-outline-gray-3"
+        >
+          <option value="importance">{{ __('Importance') }}</option>
+          <option value="alphabetical">{{ __('Alphabetical') }}</option>
+        </select>
+        <span
+          class="lucide-chevron-down pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-ink-gray-5"
+          aria-hidden="true"
+        />
+      </span>
     </div>
     <Button
       v-if="title == 'Emails'"
@@ -105,6 +121,10 @@ const showWhatsappTemplates = defineModel('showWhatsappTemplates', {
 })
 const showFilesUploader = defineModel('showFilesUploader', { type: Boolean })
 const emailBox = defineModel('emailBox', { type: Object, default: () => ({}) })
+const attachmentSort = defineModel('attachmentSort', {
+  type: String,
+  default: 'importance',
+})
 
 const defaultActions = computed(() => {
   let actions = [

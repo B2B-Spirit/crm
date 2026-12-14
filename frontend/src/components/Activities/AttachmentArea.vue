@@ -127,6 +127,7 @@ import { useRoute } from 'vue-router'
 
 const props = defineProps({
   attachments: { type: Array, default: () => [] },
+  sortBy: { type: String, default: 'importance' },
 })
 
 const emit = defineEmits(['reload'])
@@ -146,10 +147,16 @@ const attachmentGroups = computed(() => {
     })),
   ].map((group) => ({
     ...group,
-    items: [...group.items].sort(
-      (a, b) => (importance[b.custom_meeting_importance] || 0) -
-        (importance[a.custom_meeting_importance] || 0),
-    ),
+    items: [...group.items].sort((a, b) => {
+      if (props.sortBy === 'alphabetical') {
+        return (a.file_name || '').localeCompare(b.file_name || '', undefined, {
+          numeric: true,
+          sensitivity: 'base',
+        })
+      }
+      return (importance[b.custom_meeting_importance] || 0) -
+        (importance[a.custom_meeting_importance] || 0)
+    }),
   }))
 })
 

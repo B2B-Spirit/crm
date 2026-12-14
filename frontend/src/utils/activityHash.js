@@ -4,6 +4,10 @@ export function parseActivityHash(hash) {
   return { tab, anchor }
 }
 
+export function isActivityTabValue(value, tabs) {
+  return tabs?.some((tab) => tab.value === value) ?? false
+}
+
 export function activityHashFor(hit) {
   return hit.source_doctype === 'FCRM Note'
     ? `#notes/${hit.hash}`
