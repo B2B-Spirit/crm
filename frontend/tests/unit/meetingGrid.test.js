@@ -78,7 +78,7 @@ describe('meeting grid rows', () => {
     30000,
   )
 
-  it('opens the linked task from its action-item row without linking unsaved rows', async () => {
+  it('opens the meeting task table in its linked deal without task edit buttons on rows', async () => {
     globalThis.__ = (text) => text
     const { default: Grid } = await import('@/components/Controls/Grid.vue')
     const { useDoctypeModal } = await import('@/composables/doctypeModal')
@@ -90,6 +90,7 @@ describe('meeting grid rows', () => {
       doctype: 'CRM Meeting Action Item',
       parentDoctype: 'CRM Meeting Minutes',
       parentFieldname: 'action_items',
+      parent: { name: 'M1', deal: 'D1' },
       modelValue: [
         { name: 'A1', action_item: 'Call', crm_task: 42 },
         { name: 'A2', action_item: 'New action' },
@@ -103,15 +104,47 @@ describe('meeting grid rows', () => {
     }))
     app.mount(root)
     const rows = root.querySelectorAll('.grid-row')
-    expect(rows[0].textContent).toContain('Open task')
-    expect(rows[1].textContent).not.toContain('Open task')
-    ;[...rows[0].querySelectorAll('button')]
-      .find((button) => button.textContent === 'Open task')
-      .click()
+    expect([...rows].every((row) => !row.textContent.includes('Open task'))).toBe(true)
+    const openTasksButtons = [...root.querySelectorAll('button')]
+      .filter((button) => button.textContent === 'Open tasks')
+    expect(openTasksButtons).toHaveLength(1)
+    openTasksButtons[0].click()
     expect(modal.show.value).toBe(false)
     expect(navigation.push).toHaveBeenCalledWith({
+      name: 'Deal',
+      params: { dealId: 'D1' },
+      hash: '#tasks',
+      query: { meeting: 'M1' },
+    })
+  })
+
+  it('opens the general list view for an unlinked meeting', async () => {
+    globalThis.__ = (text) => text
+    const { default: Grid } = await import('@/components/Controls/Grid.vue')
+    navigation.push.mockClear()
+    root = document.createElement('div')
+    document.body.appendChild(root)
+    app = createApp(Grid, {
+      doctype: 'CRM Meeting Action Item',
+      parentDoctype: 'CRM Meeting Minutes',
+      parentFieldname: 'action_items',
+      parent: { name: 'M2' },
+      modelValue: [{ name: 'A1', action_item: 'Call', crm_task: 42 }],
+    })
+    app.config.globalProperties.__ = globalThis.__
+    // eslint-disable-next-line vue/no-reserved-component-names
+    app.component('Button', defineComponent({
+      props: ['label'],
+      setup: (props, { attrs }) => () => h('button', attrs, props.label),
+    }))
+    app.mount(root)
+    ;[...root.querySelectorAll('button')]
+      .find((button) => button.textContent === 'Open tasks')
+      .click()
+    expect(navigation.push).toHaveBeenCalledWith({
       name: 'Tasks',
-      query: { open: '42' },
+      params: { viewType: 'list' },
+      query: { meeting: 'M2' },
     })
   })
 })

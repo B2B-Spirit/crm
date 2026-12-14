@@ -1,6 +1,11 @@
 <template>
   <div v-if="tasks.length">
-    <section v-for="group in taskGroups" :key="group.name" class="mb-5">
+    <section
+      v-for="group in taskGroups"
+      :id="group.name ? `meeting-task-group-${group.name}` : undefined"
+      :key="group.name"
+      class="mb-5"
+    >
       <header class="flex items-center justify-between gap-2 rounded-4 bg-surface-gray-1 px-3 py-2">
         <h3 class="font-semibold text-ink-gray-9">{{ group.title }}</h3>
         <MeetingRecordLink
@@ -112,7 +117,8 @@ import { groupByMeeting } from '@/utils/meetingGroups'
 import { usersStore } from '@/stores/users'
 import { globalStore } from '@/stores/global'
 import { Tooltip, Dropdown } from 'frappe-ui'
-import { computed } from 'vue'
+import { computed, nextTick, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 const props = defineProps({
   tasks: { type: Array, default: () => [] },
@@ -121,6 +127,7 @@ const props = defineProps({
 
 const { getUser } = usersStore()
 const { $dialog } = globalStore()
+const route = useRoute()
 const taskGroups = computed(() => {
   const { groups, unsorted } = groupByMeeting(props.tasks)
   return [
@@ -131,4 +138,16 @@ const taskGroups = computed(() => {
     })),
   ]
 })
+
+watch(
+  () => [route.query.meeting, props.tasks],
+  async ([meeting]) => {
+    if (typeof meeting !== 'string' || !meeting) return
+    await nextTick()
+    document
+      .getElementById(`meeting-task-group-${meeting}`)
+      ?.scrollIntoView({ block: 'center' })
+  },
+  { immediate: true },
+)
 </script>

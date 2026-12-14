@@ -5,6 +5,18 @@
     </div>
 
     <div
+      v-if="isMeetingActionItems && parentDoc.name"
+      class="mb-2 flex justify-end"
+    >
+      <Button
+        :label="__('Open tasks')"
+        variant="outline"
+        iconLeft="lucide-list-check"
+        @click="openMeetingTasks"
+      />
+    </div>
+
+    <div
       v-if="fields?.length"
       class="rounded-4 border border-outline-elevation-2"
     >
@@ -51,12 +63,6 @@
               >*</span
             >
           </div>
-        </div>
-        <div
-          v-if="isMeetingActionItems"
-          class="flex w-28 shrink-0 items-center justify-center border-r border-outline-gray-2 px-2"
-        >
-          {{ __('Task') }}
         </div>
         <div class="flex items-center justify-center w-12 shrink-0">
           <Button
@@ -422,20 +428,6 @@
                 </template>
               </div>
               <div
-                v-if="isMeetingActionItems"
-                class="flex h-9.5 w-28 shrink-0 items-center justify-center border-r border-outline-elevation-2 bg-surface-base px-2"
-              >
-                <button
-                  v-if="row.crm_task"
-                  type="button"
-                  class="text-sm text-ink-gray-8 underline"
-                  @click.stop="openMeetingTask(row.crm_task)"
-                >
-                  {{ __('Open task') }}
-                </button>
-                <span v-else class="text-sm text-ink-gray-5">-</span>
-              </div>
-              <div
                 class="edit-row flex items-center justify-center w-12 shrink-0"
               >
                 <Button
@@ -553,9 +545,32 @@ const isMeetingActionItems = computed(
 )
 const router = useRouter()
 const { show } = useDoctypeModal()
-function openMeetingTask(name) {
+function openMeetingTasks() {
+  const meeting = parentDoc.value
+  if (!meeting.name) return
   show.value = false
-  router.push({ name: 'Tasks', query: { open: String(name) } })
+  const query = { meeting: meeting.name }
+  if (meeting.deal) {
+    router.push({
+      name: 'Deal',
+      params: { dealId: meeting.deal },
+      hash: '#tasks',
+      query,
+    })
+  } else if (meeting.lead) {
+    router.push({
+      name: 'Lead',
+      params: { leadId: meeting.lead },
+      hash: '#tasks',
+      query,
+    })
+  } else {
+    router.push({
+      name: 'Tasks',
+      params: { viewType: 'list' },
+      query,
+    })
+  }
 }
 
 const restrictedFieldTypes = [

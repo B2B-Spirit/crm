@@ -146,12 +146,19 @@ watch(
 )
 
 watch(
-  () => route.name === 'Meetings' && route.query.open,
-  (name) => {
+  () => [route.name, route.hash, route.query.open, route.query.meeting],
+  ([routeName, hash, standaloneName, recordMeetingName]) => {
+    const queryKey = routeName === 'Meetings'
+      ? 'open'
+      : ['Deal', 'Lead'].includes(routeName) && hash === '#meetings'
+        ? 'meeting'
+        : ''
+    if (!queryKey) return
+    const name = queryKey === 'open' ? standaloneName : recordMeetingName
     if (typeof name !== 'string' || !name) return
     openMeeting(name)
     const query = { ...route.query }
-    delete query.open
+    delete query[queryKey]
     router.replace({ query })
   },
   { immediate: true },

@@ -48,20 +48,26 @@
         </div>
         <div class="flex flex-col items-end gap-2 flex-shrink-0">
           <TimelineTimestamp :date="attachment.creation" />
-          <label class="flex items-center gap-1 text-sm text-ink-gray-7" @click.stop>
+          <label class="flex items-center gap-1.5 text-sm text-ink-gray-7" @click.stop>
             <span>{{ __('Importance') }}</span>
-            <select
-              class="rounded border border-outline-gray-2 bg-surface-base p-1 text-ink-gray-8"
-              :value="attachment.custom_meeting_importance || ''"
-              :disabled="saving === attachment.name"
-              @change="setImportance(attachment, $event)"
-              @click.stop
-            >
-              <option value="">{{ __('Not set') }}</option>
-              <option value="High">{{ __('High') }}</option>
-              <option value="Medium">{{ __('Medium') }}</option>
-              <option value="Low">{{ __('Low') }}</option>
-            </select>
+            <span class="relative inline-flex">
+              <select
+                class="h-7 min-w-[5.5rem] appearance-none rounded-4 border border-outline-gray-2 bg-surface-base py-1 pl-2 pr-7 text-xs text-ink-gray-8 shadow-sm transition-colors hover:border-outline-gray-3 focus:border-outline-gray-4 focus:outline-none focus:ring-1 focus:ring-outline-gray-3 disabled:cursor-not-allowed disabled:opacity-60"
+                :value="attachment.custom_meeting_importance || ''"
+                :disabled="saving === attachment.name"
+                @change="setImportance(attachment, $event)"
+                @click.stop
+              >
+                <option value="">{{ __('Not set') }}</option>
+                <option value="High">{{ __('High') }}</option>
+                <option value="Medium">{{ __('Medium') }}</option>
+                <option value="Low">{{ __('Low') }}</option>
+              </select>
+              <span
+                class="lucide-chevron-down pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-ink-gray-5"
+                aria-hidden="true"
+              />
+            </span>
           </label>
           <div class="flex gap-1">
             <Button

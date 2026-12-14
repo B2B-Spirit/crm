@@ -160,7 +160,11 @@
     <p v-if="referenceTitleError" role="alert" class="text-ink-red-4">
       {{ referenceTitleError }}
     </p>
-    <section v-for="group in taskGroups" :key="group.key">
+    <section
+      v-for="group in taskGroups"
+      :id="group.doctype ? `task-group-${group.key}` : 'task-group-unsorted'"
+      :key="group.key"
+    >
       <div class="mb-3 flex items-center justify-between gap-2">
         <h2 class="text-lg font-semibold text-ink-gray-9">
           {{ group.doctype ? referenceGroupTitle(group) : __('Unsorted tasks') }}
@@ -249,8 +253,9 @@ import { formatDate, sanitizeHTML } from '@/utils'
 import { timestampCell } from '@/composables/useTimelinePreferences'
 import { useTelemetry } from '@framework/ui/telemetry'
 import { useCrmOnboarding } from '@/composables/onboarding'
-import { Tooltip, Dropdown, call } from 'frappe-ui'
-import { computed, ref, watch } from 'vue'
+import { Tooltip, Dropdown, call, toast } from 'frappe-ui'
+import { getMeetingRoute } from '@/utils/meetingNavigation'
+import { computed, nextTick, ref, watch } from 'vue'
 import { ListFooter } from 'frappe-ui/experimental'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -332,6 +337,18 @@ watch(taskGroups, (groups) => {
   }
   syncSelections()
 })
+
+watch(
+  () => [route.query.meeting, taskGroups.value],
+  async ([meeting]) => {
+    if (typeof meeting !== 'string' || !meeting) return
+    await nextTick()
+    document
+      .getElementById('task-group-unsorted')
+      ?.scrollIntoView({ block: 'start' })
+  },
+  { immediate: true },
+)
 
 function referenceGroupTitle(group) {
   const label = group.doctype === 'CRM Deal' ? __('Deal') : __('Lead')
@@ -516,10 +533,14 @@ function actions(name) {
   ]
 }
 
-function redirect(doctype, docname) {
+async function redirect(doctype, docname) {
   if (!docname) return
   if (doctype === 'CRM Meeting Minutes') {
-    router.push({ name: 'Meetings', query: { open: docname } })
+    try {
+      router.push(await getMeetingRoute(docname))
+    } catch (error) {
+      toast.error(error.messages?.[0] || __('Could not open meeting'))
+    }
     return
   }
   const targets = {

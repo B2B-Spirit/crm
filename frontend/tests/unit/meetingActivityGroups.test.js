@@ -5,6 +5,7 @@ import { createApp, defineComponent, h, nextTick } from 'vue'
 const mocks = vi.hoisted(() => ({ call: vi.fn(), push: vi.fn(), query: {} }))
 vi.mock('frappe-ui', () => ({
   call: mocks.call,
+  toast: { error: vi.fn() },
   Tooltip: { template: '<div><slot /></div>' },
   Dropdown: { template: '<div><slot /></div>' },
 }))
@@ -71,8 +72,49 @@ describe('meeting activity groups', () => {
     ])
     expect(sections[0].textContent).toContain('Other task')
     expect(sections[1].textContent).toContain('Meeting task')
+    mocks.call.mockResolvedValueOnce({ lead: 'LEAD-1' })
     sections[1].querySelector('header button').click()
-    expect(mocks.push).toHaveBeenCalledWith({ name: 'Meetings', query: { open: 'M1' } })
+    await vi.waitFor(() => {
+      expect(mocks.push).toHaveBeenCalledWith({
+        name: 'Lead',
+        params: { leadId: 'LEAD-1' },
+        hash: '#meetings',
+        query: { meeting: 'M1' },
+      })
+    })
+  })
+
+  it('scrolls to the meeting task group when opened from its action items', async () => {
+    const { default: TaskArea } = await import('@/components/Activities/TaskArea.vue')
+    mocks.query = { meeting: 'M1' }
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    mount(TaskArea, {
+      tasks: [
+        { name: 'T1', title: 'Meeting task', custom_meeting: 'M1', meeting_title: 'Planning' },
+      ],
+      modalRef: { showTask: vi.fn(), updateTaskStatus: vi.fn() },
+    })
+    await vi.waitFor(() => expect(scroll).toHaveBeenCalledWith({ block: 'center' }))
+    expect(root.querySelector('#meeting-task-group-M1')).not.toBeNull()
+  })
+
+  it('opens an unlinked meeting on the general Meetings page', async () => {
+    const { default: TaskArea } = await import('@/components/Activities/TaskArea.vue')
+    mount(TaskArea, {
+      tasks: [
+        { name: 'T1', title: 'Meeting task', custom_meeting: 'M1', meeting_title: 'Planning' },
+      ],
+      modalRef: { showTask: vi.fn(), updateTaskStatus: vi.fn() },
+    })
+    mocks.call.mockResolvedValueOnce({})
+    root.querySelector('section header button').click()
+    await vi.waitFor(() => {
+      expect(mocks.push).toHaveBeenCalledWith({
+        name: 'Meetings',
+        query: { open: 'M1' },
+      })
+    })
   })
 
   it('sorts attachments by importance and reverts a failed change', async () => {
@@ -96,6 +138,8 @@ describe('meeting activity groups', () => {
       'attachment-H', 'attachment-L', 'attachment-N',
     ])
     const select = sections[1].querySelector('select')
+    expect(select.className).toContain('appearance-none')
+    expect(sections[1].querySelector('.lucide-chevron-down')).not.toBeNull()
     mocks.call.mockRejectedValueOnce(new Error('failed'))
     select.value = 'Medium'
     select.dispatchEvent(new Event('change'))
